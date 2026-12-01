@@ -333,3 +333,36 @@ body.board-mode main { max-width: none; padding: 0; }
 .board-actions { display: flex; gap: 6px; }
 :fullscreen .board-actions { opacity: .15; }
 :fullscreen .board-actions:hover { opacity: 1; }
+
+/* preferiti con prossime partenze */
+.fav-next { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
+.next { display: flex; align-items: center; gap: 6px; font-size: .85rem; min-width: 0; }
+.next .badge { font-size: .75rem; min-width: 28px; padding: 1px 5px; }
+.next-dest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.next.is-cancelled .next-dest { text-decoration: line-through; }
+
+/* segui la corsa */
+.follow { position: sticky; top: 56px; z-index: 950; border: 2px solid var(--primary); }
+.follow.soon { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); animation: pulse 1.4s ease-in-out infinite; }
+.follow.done { border-color: var(--ok); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 25%, transparent); } }
+.follow-main { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.follow-stop { font-size: 1.2rem; font-weight: 700; }
+.follow-count { font-size: 1.1rem; text-align: right; font-weight: 700; }
+.follow-count b { font-size: 2.2rem; color: var(--primary); }
+.follow .btn { margin-top: 8px; }
+.timeline li { grid-template-columns: 110px 1fr auto; }
+.tl-side { display: flex; gap: 6px; align-items: center; }
+.mini { font: inherit; font-size: .75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--primary); cursor: pointer; white-space: nowrap; }
+.timeline li.target { background: color-mix(in srgb, var(--ok) 14%, transparent); border-radius: 0 8px 8px 0; font-weight: 700; }
+
+/* linea */
+.line-stops li { grid-template-columns: 1fr auto; }
+.veh-list { display: flex; gap: 3px; }
+.veh-pill { display: inline-block; min-width: 22px; text-align: center; font-size: .8rem; font-weight: 700; border-radius: 6px; padding: 1px 4px; border: 1.5px dashed var(--muted); color: var(--muted); }
+.veh-pill.rt { border: 1.5px solid var(--ok); background: var(--ok); color: #fff; }
+
+/* biglietti e calendario */
+.leg-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; font-size: .85rem; }
+.leg-links .small-link { margin-left: 0; }
+.itin-actions { margin-top: 8px; }

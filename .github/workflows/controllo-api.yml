@@ -1,0 +1,54 @@
+name: Controllo API Transitous
+
+on:
+  schedule:
+    - cron: "37 6 * * *"   # ogni giorno (orario UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Controlla l'API
+        id: check
+        run: |
+          if python scripts/controllo_api.py; then
+            echo "esito=ok" >> "$GITHUB_OUTPUT"
+          else
+            echo "esito=ko" >> "$GITHUB_OUTPUT"
+          fi
+          cat controllo-api.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apre o aggiorna una segnalazione se il controllo fallisce
+        if: steps.check.outputs.esito == 'ko'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create controllo-api --color d93f0b --description "Controllo automatico dell'API" 2>/dev/null || true
+          n=$(gh issue list --label controllo-api --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body-file controllo-api.md
+          else
+            gh issue create --title "Il controllo dell'API di Transitous non è passato" --label controllo-api --body-file controllo-api.md
+          fi
+          exit 1
+
+      - name: Chiude la segnalazione quando torna tutto a posto
+        if: steps.check.outputs.esito == 'ok'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --label controllo-api --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$n" ]; then
+            gh issue close "$n" --comment "Il controllo di oggi è passato: chiudo la segnalazione."
+          fi

@@ -7,7 +7,7 @@ import {
   modeLabel, isTransit, lineColors, lineBadge, lineName, timeCell, trackOf, errorBox, loading,
   collectAlerts, alertsBox, offlineNote,
 } from './ui.js';
-import { viewMap } from './map.js';
+import { viewMap, prepareSegment, positionAt, vehicleIcon } from './map.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 
@@ -240,7 +240,7 @@ function viewHome() {
 
   const fav = favs();
   main.querySelector('#favBox').innerHTML = `<h2>${esc(t('Preferiti'))}</h2>${fav.length
-    ? `<div class="list">${fav.map((s) => stopLink(s)).join('')}</div>`
+    ? `<div class="list">${fav.map((s, i) => favRow(s, i)).join('')}</div>`
     : `<p class="hint">${esc(t('Apri una fermata e tocca ☆ per aggiungerla qui. Se filtri una linea, salvi solo quella.'))}</p>`}`;
 
   const favIds = new Set(fav.filter((f) => !f.line).map((f) => f.id));
@@ -250,6 +250,53 @@ function viewHome() {
   else recBox.remove();
 
   main.querySelector('#near').addEventListener('click', () => nearby(main.querySelector('#nearList')));
+  if (fav.length) {
+    loadFavNext(fav);
+    every(REFRESH_MS, () => loadFavNext(fav));
+  }
+}
+
+const FAV_LIVE_MAX = 8; // oltre questo numero i preferiti non vengono aggiornati in automatico
+
+function favRow(s, i) {
+  const sub = s.line ? `<small class="muted">${esc(t('linea'))} ${esc(s.line)}${s.dir ? ` → ${esc(s.dir)}` : ''}</small>` : '';
+  return `<a class="row fav-row" href="${stopHref(s)}">
+    <span class="row-main">${esc(s.name)}${sub}
+      ${i < FAV_LIVE_MAX ? `<span class="fav-next" data-i="${i}"><small class="muted">…</small></span>` : ''}</span>
+    <span class="chev">›</span></a>`;
+}
+
+function nextChip(st) {
+  const tt = st.place.departure || st.place.scheduledDeparture;
+  const mins = minutesUntil(tt);
+  const when = mins <= 0 ? t('ora') : mins < 60 ? `${mins} min` : fmtTime(tt);
+  const cancelled = st.cancelled || st.tripCancelled;
+  let tag = '';
+  if (cancelled) tag = `<span class="tag bad">${esc(t('Soppressa'))}</span>`;
+  else if (st.realTime) {
+    const d = Math.round((new Date(st.place.departure) - new Date(st.place.scheduledDeparture)) / 60000);
+    if (d > 0) tag = `<span class="tag ${d >= 5 ? 'bad' : 'warn'}">+${d}′</span>`;
+  }
+  return `<span class="next${cancelled ? ' is-cancelled' : ''}">${lineBadge(st)} <span class="next-dest">${esc(dirOf(st))}</span>
+    <b class="${st.realTime ? 'live' : ''}">${esc(when)}</b>${tag}</span>`;
+}
+
+async function loadFavNext(list) {
+  await Promise.all(list.slice(0, FAV_LIVE_MAX).map(async (f, i) => {
+    const el = main.querySelector(`.fav-next[data-i="${i}"]`);
+    if (!el) return;
+    try {
+      const res = await api.stoptimes(f.id, { n: f.line ? 30 : 10, signal: signal() });
+      const limit = Date.now() - 30000;
+      const next = (res.stopTimes || [])
+        .filter((st) => (!f.line || lineKey(st) === f.line) && (!f.dir || dirOf(st) === f.dir))
+        .filter((st) => new Date(st.place.departure || st.place.scheduledDeparture).getTime() > limit)
+        .slice(0, 2);
+      el.innerHTML = next.length ? next.map(nextChip).join('') : `<small class="muted">${esc(t('Nessuna partenza a breve.'))}</small>`;
+    } catch (e) {
+      if (!isAbort(e)) el.innerHTML = `<small class="muted">${esc(t('non disponibili'))}</small>`;
+    }
+  }));
 }
 
 async function nearby(box) {
@@ -576,17 +623,79 @@ function viewBoard(stopId, params) {
 
 function viewTrip(tripId, params) {
   const fromStop = params.get('da');
+  let follow = params.get('scendi') !== null && params.get('scendi') !== '' ? Number(params.get('scendi')) : null;
   document.title = `${t('Corsa')} – Move Italia`;
-  main.innerHTML = `<section class="card" id="tripBox">${loading()}</section>
+  main.innerHTML = `<div id="followBox"></div>
+    <section class="card" id="tripBox">${loading()}</section>
     <section class="card map-card"><div class="map" id="map"></div></section>`;
   const box = main.querySelector('#tripBox');
+  const followBox = main.querySelector('#followBox');
   let map = null;
   let scrolled = false;
   let title = t('Corsa');
+  let last = null; // { it, savedAt }
+  let vibrated = false;
+
+  // Schermo acceso mentre si segue la corsa.
+  let lock = null;
+  const keepAwake = async () => {
+    if (follow === null || lock) return;
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { /* non supportato */ }
+  };
+  const releaseAwake = () => { if (lock) { lock.release().catch(() => {}); lock = null; } };
+  document.addEventListener('visibilitychange', keepAwake, { signal: signal() });
+  view.cleanup.push(releaseAwake);
+
+  const setFollow = (i) => {
+    follow = i;
+    vibrated = false;
+    const q = new URLSearchParams(params);
+    if (i === null) q.delete('scendi'); else q.set('scendi', String(i));
+    history.replaceState(null, '', `#/corsa/${encodeURIComponent(tripId)}?${q}`);
+    if (i === null) releaseAwake(); else keepAwake();
+    if (last) draw(last.it, last.savedAt);
+  };
+
+  const legOf = (it) => (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
+  const stopsOf = (leg) => [leg.from, ...(leg.intermediateStops || []), leg.to];
+  const timeOf = (s) => s.arrival || s.departure || s.scheduledArrival || s.scheduledDeparture;
+
+  const drawFollow = () => {
+    if (follow === null || !last) { followBox.innerHTML = ''; return; }
+    const leg = legOf(last.it);
+    const stops = stopsOf(leg);
+    const target = stops[follow];
+    if (!target) { followBox.innerHTML = ''; return; }
+    const now = Date.now();
+    const arr = target.arrival || target.scheduledArrival || target.departure;
+    const mins = minutesUntil(arr);
+    let nextIdx = stops.findIndex((s) => new Date(timeOf(s)).getTime() > now - 30000);
+    if (nextIdx < 0) nextIdx = stops.length;
+    const left = follow - nextIdx + 1;
+    const arrived = mins < -1 || nextIdx > follow;
+    const soon = !arrived && (left <= 1 || mins <= 2);
+    if (soon && !vibrated && navigator.vibrate) { navigator.vibrate([200, 100, 200]); vibrated = true; }
+    const prev = stops[Math.max(0, nextIdx - 1)];
+    const next = stops[Math.min(stops.length - 1, nextIdx)];
+    followBox.innerHTML = `<section class="card follow${soon ? ' soon' : ''}${arrived ? ' done' : ''}">
+      <div class="follow-main">
+        <div>
+          <div class="muted">${esc(t('Scendi a'))}</div>
+          <div class="follow-stop">${esc(target.name)}</div>
+          <div>${timeCell(target, 'arrival', { realTime: leg.realTime })}</div>
+        </div>
+        <div class="follow-count">${arrived ? esc(t('Arrivato')) : soon ? esc(t('Preparati a scendere')) : `<b>${Math.max(0, mins)}</b> min`}</div>
+      </div>
+      ${arrived ? '' : `<div class="muted">${esc(tn(left, 'manca 1 fermata', 'mancano {n} fermate'))}${nextIdx > 0 && nextIdx < stops.length ? ` · ${esc(t('il mezzo è tra {a} e {b}', { a: prev.name, b: next.name }))}` : ''}${leg.realTime ? '' : ` · ${esc(t('stima dall\'orario'))}`}</div>`}
+      <button type="button" class="btn small secondary" id="unfollow">${esc(t('Smetti di seguire'))}</button>
+    </section>`;
+    followBox.querySelector('#unfollow').addEventListener('click', () => setFollow(null));
+  };
 
   const draw = (it, savedAt) => {
-    const leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
-    const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+    last = { it, savedAt };
+    const leg = legOf(it);
+    const stops = stopsOf(leg);
     const now = Date.now();
     const dest = leg.headsign || (leg.tripTo && leg.tripTo.name) || leg.to.name;
     title = `${lineName(leg)} → ${dest}`;
@@ -596,23 +705,35 @@ function viewTrip(tripId, params) {
       <div class="head"><h1>${lineBadge(leg)} <span>→ ${esc(dest)}</span></h1></div>
       <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode), leg.tripShortName && leg.tripShortName !== lineName(leg) ? `${t('corsa')} ${leg.tripShortName}` : ''].filter(Boolean).join(' · '))}
         · ${leg.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('orario programmato'))}</p>
+      <div class="toolbar">
+        <a class="btn small secondary" href="#/linea/${encodeURIComponent(tripId)}">${esc(t('Tutta la linea'))} ›</a>
+        ${follow === null ? `<span class="muted">${esc(t('Tocca «Scendo qui» per seguire la corsa fino alla tua fermata.'))}</span>` : ''}
+      </div>
       ${alertsBox(collectAlerts([leg, ...stops]))}
       <ol class="timeline">${stops.map((s, i) => {
-        const tt = s.departure || s.arrival || s.scheduledDeparture || s.scheduledArrival;
+        const tt = timeOf(s);
         const past = tt && new Date(tt).getTime() < now - 60000;
         const here = fromStop && (s.stopId === fromStop || s.parentId === fromStop);
         const kind = i === stops.length - 1 ? 'arrival' : 'departure';
-        return `<li class="${past ? 'past' : ''}${here ? ' here' : ''}${s.cancelled ? ' is-cancelled' : ''}">
+        const btn = follow === i
+          ? `<span class="tag ok">${esc(t('scendi qui'))}</span>`
+          : !past && i > 0 ? `<button type="button" class="mini" data-off="${i}">${esc(t('Scendo qui'))}</button>` : '';
+        return `<li class="${past ? 'past' : ''}${here ? ' here' : ''}${follow === i ? ' target' : ''}${s.cancelled ? ' is-cancelled' : ''}">
           <div class="tl-time">${timeCell(s, kind, { realTime: leg.realTime })}</div>
           <a class="tl-name" href="${stopHref({ id: s.parentId || s.stopId || '', name: s.name })}">${esc(s.name)}</a>
-          ${trackOf(s)}
+          <span class="tl-side">${trackOf(s)}${btn}</span>
         </li>`;
       }).join('')}</ol>
       <div class="toolbar"><button class="btn small secondary" id="refresh">↻ ${esc(t('Aggiorna'))}</button><span id="shareSlot"></span></div>`;
     box.querySelector('#refresh').addEventListener('click', () => render(true));
     box.querySelector('#shareSlot').append(shareButtons(() => title));
+    box.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => {
+      setFollow(Number(b.dataset.off));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }));
     const here = box.querySelector('.here');
-    if (here && !scrolled) { here.scrollIntoView({ block: 'center' }); scrolled = true; }
+    if (here && !scrolled && follow === null) { here.scrollIntoView({ block: 'center' }); scrolled = true; }
+    drawFollow();
 
     if (!map) {
       map = makeMap(main.querySelector('#map'));
@@ -638,7 +759,128 @@ function viewTrip(tripId, params) {
     }
   };
   render();
-  every(REFRESH_MS, () => render());
+  keepAwake();
+  let ticks = 0;
+  // Ogni 30 s se si sta seguendo la corsa, altrimenti ogni minuto.
+  every(30000, () => { ticks++; if (follow !== null || ticks % 2 === 0) render(); });
+  view.timers.push(setInterval(drawFollow, 15000));
+}
+
+// ---------------------------------------------------------------- LINEA
+
+function viewLine(tripId) {
+  document.title = `${t('Linea')} – Move Italia`;
+  main.innerHTML = `<section class="card" id="lineBox">${loading()}</section>
+    <section class="card map-card"><div class="map" id="map"></div></section>`;
+  const box = main.querySelector('#lineBox');
+  let map = null;
+  let vehLayer = null;
+  let segs = [];
+  let leg = null;
+  let stops = [];
+  const markers = new Map();
+
+  const sameLine = (seg) => (seg.trips || []).some((tr) => (tr.displayName || tr.routeShortName) === lineName(leg))
+    && (!seg.routeColor || !leg.routeColor || seg.routeColor.toLowerCase() === leg.routeColor.toLowerCase());
+
+  const idxByName = () => {
+    const m = new Map();
+    stops.forEach((s, i) => { if (!m.has(s.name)) m.set(s.name, i); });
+    return m;
+  };
+
+  const drawList = () => {
+    const pos = idxByName();
+    const now = Date.now();
+    // per ogni fermata: mezzi che stanno partendo da lì (nella stessa direzione o in quella opposta)
+    const at = stops.map(() => []);
+    for (const p of segs) {
+      if (now < p.t0 || now > p.t1) continue;
+      const a = pos.get(p.seg.from.name);
+      const b = pos.get(p.seg.to.name);
+      if (a === undefined || b === undefined) continue;
+      at[a].push({ rt: p.seg.realTime, down: b > a });
+    }
+    const tripsNow = at.flat();
+    box.querySelector('#lineStops').innerHTML = stops.map((s, i) => `<li>
+        <a class="tl-name" href="${stopHref({ id: s.parentId || s.stopId || '', name: s.name })}">${esc(s.name)}</a>
+        <span class="veh-list">${at[i].map((v) => `<span class="veh-pill${v.rt ? ' rt' : ''}" title="${esc(v.rt ? t('tempo reale') : t('stimato'))}">${v.down ? '↓' : '↑'}</span>`).join('')}</span>
+      </li>`).join('');
+    box.querySelector('#lineCount').textContent = tripsNow.length
+      ? tn(tripsNow.length, '1 mezzo in viaggio ({rt} in tempo reale)', '{n} mezzi in viaggio ({rt} in tempo reale)', { rt: tripsNow.filter((v) => v.rt).length })
+      : t('Nessun mezzo in viaggio in questo momento');
+  };
+
+  const drawVehicles = () => {
+    if (!vehLayer) return;
+    const now = Date.now();
+    const alive = new Set();
+    for (const p of segs) {
+      const pt = positionAt(p, now);
+      if (!pt) continue;
+      const tr = (p.seg.trips && p.seg.trips[0]) || {};
+      const id = tr.tripId || `${p.t0}`;
+      alive.add(id);
+      let m = markers.get(id);
+      if (!m) {
+        m = L.marker(pt, { icon: vehicleIcon(p.seg, lineName(leg)), keyboard: false }).addTo(vehLayer);
+        m.bindTooltip(() => `${esc(p.seg.from.name)} → ${esc(p.seg.to.name)} · ${esc(p.seg.realTime ? t('tempo reale') : t('stimato'))}`);
+        if (tr.tripId) m.on('click', () => { location.hash = `#/corsa/${encodeURIComponent(tr.tripId)}`; });
+        markers.set(id, m);
+      } else m.setLatLng(pt);
+    }
+    for (const [id, m] of markers) if (!alive.has(id)) { m.remove(); markers.delete(id); }
+  };
+
+  const loadVehicles = async () => {
+    if (!leg) return;
+    const pts = legPoints(leg);
+    const lats = pts.map((p) => p[0]); const lons = pts.map((p) => p[1]);
+    const pad = 0.01;
+    const now = Date.now();
+    try {
+      const res = await api.tripsInBox(
+        `${Math.min(...lats) - pad},${Math.min(...lons) - pad}`, `${Math.max(...lats) + pad},${Math.max(...lons) + pad}`, 14,
+        new Date(now - 30000).toISOString(), new Date(now + 120000).toISOString(), { signal: signal() },
+      );
+      segs = (res || []).filter(sameLine).map(prepareSegment);
+      drawList();
+      drawVehicles();
+    } catch (e) {
+      if (!isAbort(e)) box.querySelector('#lineCount').textContent = e.message;
+    }
+  };
+
+  const init = async () => {
+    try {
+      const it = await api.trip(tripId, { signal: signal() });
+      leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
+      stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+      const dest = leg.headsign || leg.to.name;
+      document.title = `${t('Linea')} ${lineName(leg)} – Move Italia`;
+      box.innerHTML = `<div class="head"><h1>${lineBadge(leg)} <span>${esc(leg.routeLongName || `${leg.from.name} – ${dest}`)}</span></h1></div>
+        <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode)].filter(Boolean).join(' · '))}</p>
+        <p><b id="lineCount">${esc(t('Caricamento…'))}</b></p>
+        <p class="hint">${esc(t('Fermate nella direzione verso {d}. ↓ = mezzo in questa direzione, ↑ = direzione opposta; verde = posizione in tempo reale.', { d: dest }))}</p>
+        <ol class="timeline line-stops" id="lineStops"></ol>`;
+      drawList();
+      map = makeMap(main.querySelector('#map'));
+      if (map) {
+        const { bg } = lineColors(leg);
+        const line = L.polyline(legPoints(leg), { color: bg, weight: 5, opacity: 0.8 }).addTo(map);
+        stops.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4, color: bg, fillColor: '#fff', fillOpacity: 1 }).addTo(map).bindTooltip(s.name));
+        map.fitBounds(line.getBounds(), { padding: [20, 20] });
+        map.createPane('vehicles').style.zIndex = 650;
+        vehLayer = L.layerGroup().addTo(map);
+      }
+      loadVehicles();
+    } catch (e) {
+      if (!isAbort(e)) box.innerHTML = errorBox(e);
+    }
+  };
+  init();
+  view.timers.push(setInterval(() => { if (document.visibilityState === 'visible') drawVehicles(); }, 1000));
+  every(30000, loadVehicles);
 }
 
 // ---------------------------------------------------------------- PERCORSO
@@ -772,7 +1014,7 @@ function viewPlan(params) {
       }
       const old = res.querySelector('.later');
       old && old.remove();
-      its.forEach((it) => res.append(itineraryCard(it)));
+      its.forEach((it) => res.append(itineraryCard(it, { from: from.value.name, to: to.value.name })));
       if (data.nextPageCursor) {
         const btn = h(`<button class="btn secondary later">${esc(t('Soluzioni successive'))}</button>`);
         btn.addEventListener('click', () => runPlan(data.nextPageCursor, true));
@@ -818,7 +1060,81 @@ function placeName(p) {
   return p.name;
 }
 
-function itineraryCard(it) {
+function fmtMoney(amount, currency) {
+  try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: currency || 'EUR' }).format(amount); } catch { return `${amount} ${currency || ''}`; }
+}
+
+/** Prodotti tariffari della tratta (prima alternativa, categoria predefinita). */
+function legFare(it, l, seen) {
+  if (l.fareTransferIndex == null || l.effectiveFareLegIndex == null || !it.fareTransfers) return '';
+  const key = `${l.fareTransferIndex}-${l.effectiveFareLegIndex}`;
+  if (seen.has(key)) return '';
+  seen.add(key);
+  const ft = it.fareTransfers[l.fareTransferIndex];
+  const alts = ft && ft.effectiveFareLegProducts && ft.effectiveFareLegProducts[l.effectiveFareLegIndex];
+  const combo = alts && alts[0];
+  if (!combo || !combo.length) return '';
+  const def = combo.filter((p) => !p.riderCategory || p.riderCategory.isDefaultFareCategory);
+  return (def.length ? def : combo).map((p) => `${esc(p.name)} ${esc(fmtMoney(p.amount, p.currency))}`).join(' + ');
+}
+
+function legLinks(it, l, seen) {
+  const parts = [];
+  const fare = legFare(it, l, seen);
+  if (fare) parts.push(`<span>🎫 ${fare}</span>`);
+  const tu = l.ticketUrls || {};
+  const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  const ticket = (isApple ? tu.ios : /Android/.test(navigator.userAgent) ? tu.android : null) || tu.web;
+  if (ticket) parts.push(`<a class="small-link" href="${esc(ticket)}" target="_blank" rel="noopener">${esc(t('Compra il biglietto'))} ›</a>`);
+  if (l.agencyFareUrl) parts.push(`<a class="small-link" href="${esc(l.agencyFareUrl)}" target="_blank" rel="noopener">${esc(t('Tariffe'))} ›</a>`);
+  return parts.length ? `<div class="leg-links">${parts.join('')}</div>` : '';
+}
+
+// ---- calendario (.ics)
+function icsDate(iso) {
+  return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+function icsEsc(x) {
+  return String(x).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+function icsFold(line) {
+  const out = [];
+  let rest = line;
+  while (rest.length > 74) { out.push(rest.slice(0, 74)); rest = ` ${rest.slice(74)}`; }
+  out.push(rest);
+  return out.join('\r\n');
+}
+function itineraryIcs(it, ctx) {
+  const lines = it.legs.map((l) => (isTransit(l.mode)
+    ? `${fmtTime(l.startTime)} ${lineName(l)} → ${l.headsign || l.to.name}: ${l.from.name} → ${l.to.name} (${fmtTime(l.endTime)})`
+    : `${fmtTime(l.startTime)} ${l.mode === 'WALK' ? t('A piedi') : modeLabel(l.mode)} ${Math.max(1, Math.round(l.duration / 60))} min → ${placeName(l.to)}`));
+  const first = it.legs.find((l) => isTransit(l.mode)) || it.legs[0];
+  const ev = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Move Italia//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${it.id || Date.now()}-${icsDate(it.startTime)}@move-italia`,
+    `DTSTAMP:${icsDate(new Date().toISOString())}`,
+    `DTSTART:${icsDate(it.startTime)}`,
+    `DTEND:${icsDate(it.endTime)}`,
+    `SUMMARY:${icsEsc(`${ctx.from} → ${ctx.to}`)}`,
+    `LOCATION:${icsEsc(placeName(first.from))}`,
+    `DESCRIPTION:${icsEsc(`${lines.join('\n')}\n\n${t('Orari indicativi: controlla le partenze aggiornate prima di uscire.')}\n${location.href}`)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(`${t('Tra 15 minuti')}: ${lineName(first)} ${t('da')} ${placeName(first.from)}`)}`, 'TRIGGER:-PT15M', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ];
+  return `${ev.map(icsFold).join('\r\n')}\r\n`;
+}
+function downloadIcs(it, ctx) {
+  const blob = new Blob([itineraryIcs(it, ctx)], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `viaggio-${new Date(it.startTime).toISOString().slice(0, 10)}.ics`;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function itineraryCard(it, ctx = { from: '', to: '' }) {
   const mins = (l) => Math.max(1, Math.round(l.duration / 60));
   const chips = it.legs.map((l) => (isTransit(l.mode) ? lineBadge(l)
     : `<span class="walk" title="${esc(modeLabel(l.mode))}">${l.mode === 'WALK' ? '🚶' : esc(modeLabel(l.mode))} ${mins(l)}′</span>`)).join('<span class="sep">›</span>');
@@ -834,6 +1150,7 @@ function itineraryCard(it) {
     <div class="legs" hidden></div>
   </div>`);
   const legsEl = el.querySelector('.legs');
+  const seenFares = new Set();
   legsEl.innerHTML = alertsBox(collectAlerts(it.legs)) + it.legs.map((l) => {
     if (!isTransit(l.mode)) {
       return `<div class="leg walkleg">${esc(t('{modo} {n} min fino a', { modo: l.mode === 'WALK' ? t('A piedi') : modeLabel(l.mode), n: mins(l) }))}${l.distance ? ` (${fmtDistance(l.distance)})` : ''} <b>${esc(placeName(l.to))}</b></div>`;
@@ -845,8 +1162,10 @@ function itineraryCard(it) {
       <div class="leg-stop">${timeCell(l.from, 'departure', { realTime: l.realTime, cancelled: l.cancelled })} <b>${esc(l.from.name)}</b> ${trackOf(l.from)}</div>
       <div class="leg-mid muted">${n ? `${esc(tn(n, '1 fermata intermedia', '{n} fermate intermedie'))} · ` : ''}${fmtDuration(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ''}</div>
       <div class="leg-stop">${timeCell(l.to, 'arrival', { realTime: l.realTime, cancelled: l.cancelled })} <b>${esc(l.to.name)}</b> ${trackOf(l.to)}</div>
+      ${legLinks(it, l, seenFares)}
     </div>`;
-  }).join('');
+  }).join('') + `<div class="toolbar itin-actions"><button type="button" class="btn small secondary" data-act="ics">📅 ${esc(t('Aggiungi al calendario'))}</button></div>`;
+  legsEl.querySelector('[data-act=ics]').addEventListener('click', () => downloadIcs(it, ctx));
   const toggle = () => {
     const open = legsEl.hidden;
     main.querySelectorAll('.itin .legs').forEach((x) => { x.hidden = true; });
@@ -855,7 +1174,7 @@ function itineraryCard(it) {
     el.classList.toggle('open', open);
     if (open) showItineraryOnMap(it);
   };
-  el.addEventListener('click', (e) => { if (!e.target.closest('a, details')) toggle(); });
+  el.addEventListener('click', (e) => { if (!e.target.closest('a, details, button')) toggle(); });
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) toggle(); });
   return el;
 }
@@ -1111,7 +1430,7 @@ function route() {
 
   document.querySelectorAll('nav.tabs a').forEach((a) => {
     const target = a.getAttribute('href').replace(/^#\/?/, '');
-    const on = target === section || (target === '' && ['fermata', 'corsa', 'tabellone'].includes(section))
+    const on = target === section || (target === '' && ['fermata', 'corsa', 'tabellone', 'linea'].includes(section))
       || (target === 'info' && ['diagnostica', 'copertura'].includes(section));
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -1122,6 +1441,7 @@ function route() {
   if (section === 'fermata' && rest) viewStop(rest, params);
   else if (section === 'tabellone' && rest) viewBoard(rest, params);
   else if (section === 'corsa' && rest) viewTrip(rest, params);
+  else if (section === 'linea' && rest) viewLine(rest);
   else if (section === 'percorso') viewPlan(params);
   else if (section === 'mappa') viewMap({ main, signal: signal(), addTimer: (tm) => view.timers.push(tm), makeMap });
   else if (section === 'scioperi') viewStrikes();

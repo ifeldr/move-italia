@@ -16,7 +16,12 @@ server, niente registrazione, nessun tracciamento.
 - **Tabellone a schermo intero** (`#/tabellone/<fermata>`) per monitor e tablet: caratteri grandi,
   orologio, avvisi a scorrimento, schermo sempre acceso dove il browser lo consente.
 - **Corsa**: tutte le fermate di un bus/treno/battello con orari aggiornati e tracciato sulla mappa.
+  Con **«Scendo qui»** si segue la corsa: conto alla rovescia all'arrivo, fermate mancanti, vibrazione quando
+  è ora di prepararsi a scendere, schermo sempre acceso.
+- **Linea** (`#/linea/<corsa>`): tutte le fermate con i mezzi in viaggio in quel momento, sulla lista e sulla mappa.
 - **Percorso** da A a B con opzioni: cambi massimi, mezzi da usare, cammino massimo, accessibile in carrozzina.
+  Dove le aziende li pubblicano: **tariffa** e link per **comprare il biglietto**. Ogni soluzione si può
+  **aggiungere al calendario** (file `.ics` con promemoria 15 minuti prima).
 - **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento:
   pieni se la posizione viene dal tempo reale, tratteggiati se è stimata dall'orario.
 - **Copertura** (`#/copertura`): mappa delle regioni colorata in base ai dati disponibili in Transitous.
@@ -25,7 +30,8 @@ server, niente registrazione, nessun tracciamento.
 - **Italiano e inglese** (scelta in *Info*, altrimenti segue la lingua del browser).
 - **Offline parziale**: se la rete cade, vengono mostrate le ultime partenze salvate con l'ora del salvataggio.
 - **Diagnostica** (`#/diagnostica`): stato del server, versioni dell'API, tempi di risposta, età dei dati.
-- **Preferiti** e ricerche recenti salvati nel browser; installabile come app (PWA).
+- **Preferiti** con le **prossime 2 partenze** già in home (aggiornate ogni minuto, fino a 8 preferiti);
+  ricerche recenti salvate nel browser; installabile come app (PWA).
 
 ## Come funziona
 
@@ -47,6 +53,23 @@ un elenco di candidati è in [`docs/FEED-MANCANTI.md`](docs/FEED-MANCANTI.md).
 L'app tiene in memoria le risposte per qualche secondo, unisce le richieste identiche, aggiorna
 solo con la pagina visibile e, se Transitous risponde «troppe richieste» (429), si ferma con
 attese crescenti.
+
+## Controlli automatici
+
+| Workflow | Quando | Cosa fa |
+|---|---|---|
+| **Test** | a ogni push e pull request | sintassi JS, traduzioni complete, test dell'interfaccia in Chromium con API simulata (`tests/test_app.py`) |
+| **Controllo API Transitous** | ogni giorno | poche chiamate reali all'API (`scripts/controllo_api.py`); se qualcosa non va apre una issue con etichetta `controllo-api`, che si chiude da sola quando torna tutto a posto |
+| **Aggiorna scioperi** | tre volte al giorno | `data/scioperi.json` |
+| **Aggiorna copertura** | ogni lunedì | `data/copertura.json` |
+
+Test in locale:
+
+```sh
+node tests/check_i18n.mjs
+pip install playwright && python -m playwright install chromium
+python tests/test_app.py
+```
 
 ## Pubblicazione
 

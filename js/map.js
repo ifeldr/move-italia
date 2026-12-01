@@ -24,7 +24,7 @@ function hex(c) {
 }
 
 /** Prepara un segmento: punti della polyline e distanze cumulative. */
-function prepareSegment(seg) {
+export function prepareSegment(seg) {
   const pts = decodePolyline(seg.polyline || '', 5);
   if (pts.length < 2) {
     pts.splice(0, pts.length, [seg.from.lat, seg.from.lon], [seg.to.lat, seg.to.lon]);
@@ -46,7 +46,7 @@ function prepareSegment(seg) {
 }
 
 /** Posizione interpolata lungo il segmento al tempo t, null se fuori finestra. */
-function positionAt(p, t) {
+export function positionAt(p, t) {
   if (t < p.t0 || t > p.t1) return null;
   const total = p.cum[p.cum.length - 1];
   const f = p.t1 > p.t0 ? (t - p.t0) / (p.t1 - p.t0) : 0;
@@ -59,7 +59,7 @@ function positionAt(p, t) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 }
 
-function vehicleIcon(seg, label) {
+export function vehicleIcon(seg, label) {
   const { bg, fg } = lineColors({ routeColor: seg.routeColor, mode: seg.mode });
   return L.divIcon({
     className: `veh${seg.realTime ? ' rt' : ' sched'}`,
@@ -265,6 +265,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
 
   // ---------------------------------------------------------- eventi
   const reload = debounce(() => {
+    if (signal.aborted) return;
     store.set('mappa-vista', { center: [map.getCenter().lat, map.getCenter().lng], zoom: map.getZoom() });
     loadStops();
     loadLines();
@@ -288,5 +289,5 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   addTimer(setInterval(() => { if (document.visibilityState === 'visible') loadTrips(); }, TRIPS_REFRESH_MS));
 
   // Leaflet calcola le dimensioni dopo il layout
-  setTimeout(() => { map.invalidateSize(); reload(); }, 50);
+  setTimeout(() => { if (signal.aborted) return; map.invalidateSize(); reload(); }, 50);
 }

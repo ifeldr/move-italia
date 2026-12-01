@@ -237,5 +237,6 @@ export function plan(fromPlace, toPlace, { time, arriveBy = false, pageCursor, s
     maxPreTransitTime: walk,
     maxPostTransitTime: walk,
     maxDirectTime: walk,
+    withFares: 'true',
   }, signal);
 }

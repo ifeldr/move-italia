@@ -1,0 +1,45 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "data/**"
+      - "docs/**"
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sintassi JavaScript
+        run: for f in js/*.js sw.js; do node --check "$f"; done
+
+      - name: Traduzioni inglesi complete
+        run: node tests/check_i18n.mjs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Script Python
+        run: python -m py_compile scripts/*.py tests/*.py
+
+      - name: Installa Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Test dell'interfaccia (API simulata)
+        run: python tests/test_app.py
