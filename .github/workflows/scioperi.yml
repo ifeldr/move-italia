@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: scioperi
+  group: dati
   cancel-in-progress: false
 
 jobs:
@@ -35,5 +35,6 @@ jobs:
           else
             git add data/scioperi.json
             git commit -m "Aggiorna scioperi $(date -u +%F)"
+            git pull --rebase
             git push
           fi

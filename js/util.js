@@ -1,3 +1,5 @@
+import { locale, t } from './i18n.js';
+
 export const TZ = 'Europe/Rome';
 
 export function esc(s) {
@@ -14,11 +16,11 @@ export function h(html) {
 
 export function fmtTime(iso, tz = TZ) {
   if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: tz || TZ });
+  return new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: tz || TZ });
 }
 
 export function fmtDate(iso, tz = TZ) {
-  return new Date(iso).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz || TZ });
+  return new Date(iso).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz || TZ });
 }
 
 export function fmtDuration(seconds) {
@@ -82,7 +84,8 @@ export function distanceM(a, b) {
 }
 
 export function fmtDistance(m) {
-  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  const km = (m / 1000).toFixed(1);
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${locale() === 'it-IT' ? km.replace('.', ',') : km} km`;
 }
 
 /** Decodifica una polyline Google con la precisione indicata. */
@@ -135,11 +138,46 @@ export function debounce(fn, ms) {
 
 export function getPosition() {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error('Geolocalizzazione non supportata dal browser.')); return; }
+    if (!navigator.geolocation) { reject(new Error(t('Geolocalizzazione non supportata dal browser.'))); return; }
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-      () => reject(new Error('Posizione non disponibile: controlla i permessi del browser.')),
+      () => reject(new Error(t('Posizione non disponibile: controlla i permessi del browser.'))),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   });
 }
+
+/** Condivide un link (menu di sistema, altrimenti copia negli appunti). */
+export async function shareLink(title, url = location.href) {
+  if (navigator.share) {
+    try { await navigator.share({ title, url }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    return 'copied';
+  } catch {
+    window.prompt(t('Copia il link:'), url);
+    return 'prompt';
+  }
+}
+
+export function whatsappUrl(text, url = location.href) {
+  return `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`;
+}
+
+// --- copia locale delle ultime risposte, per mostrare qualcosa senza rete
+const OFFLINE_MAX = 15;
+export const offline = {
+  save(key, data) {
+    try {
+      const idx = store.get('offline-idx', []).filter((k) => k !== key);
+      idx.unshift(key);
+      for (const old of idx.splice(OFFLINE_MAX)) localStorage.removeItem(`offline:${old}`);
+      localStorage.setItem(`offline:${key}`, JSON.stringify({ at: Date.now(), data }));
+      store.set('offline-idx', idx);
+    } catch { /* spazio esaurito: pazienza */ }
+  },
+  load(key) {
+    return store.get(`offline:${key}`, null);
+  },
+};

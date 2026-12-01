@@ -1,0 +1,350 @@
+{
+ "aggiornato": "2026-12-01T14:47:13+00:00",
+ "fonte": "https://github.com/public-transport/transitous/blob/main/feeds/it.json",
+ "nazionali": [
+  {
+   "nome": "SkyAlps (voli)",
+   "rt": false
+  },
+  {
+   "nome": "Trenitalia (treni in tutta Italia)",
+   "rt": true
+  }
+ ],
+ "regioni": {
+  "Abruzzo": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Basilicata": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Calabria": {
+   "stato": "orari",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "CORE"
+    }
+   ]
+  },
+  "Campania": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "ANM"
+    },
+    {
+     "rt": false,
+     "nome": "EAV"
+    }
+   ]
+  },
+  "Emilia-Romagna": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "START Romagna"
+    },
+    {
+     "rt": true,
+     "nome": "TEP Parma"
+    },
+    {
+     "rt": false,
+     "nome": "TPER BLQ Airport"
+    },
+    {
+     "rt": false,
+     "nome": "TPER Bologna"
+    },
+    {
+     "rt": false,
+     "nome": "TPER Ferrara"
+    }
+   ]
+  },
+  "Friuli-Venezia Giulia": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Lazio": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "Cotral"
+    },
+    {
+     "rt": false,
+     "nome": "Cotral Ferrovie"
+    },
+    {
+     "rt": true,
+     "nome": "Rome"
+    }
+   ]
+  },
+  "Liguria": {
+   "stato": "orari",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "Genova"
+    },
+    {
+     "rt": false,
+     "nome": "atc esercizio"
+    },
+    {
+     "rt": false,
+     "nome": "riviera transporti"
+    }
+   ]
+  },
+  "Lombardia": {
+   "stato": "orari",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "ATM"
+    },
+    {
+     "rt": false,
+     "nome": "AirPullman"
+    },
+    {
+     "rt": false,
+     "nome": "Autolinee Varesine"
+    },
+    {
+     "rt": false,
+     "nome": "Movibus"
+    },
+    {
+     "rt": false,
+     "nome": "NET"
+    },
+    {
+     "rt": false,
+     "nome": "STAR"
+    },
+    {
+     "rt": false,
+     "nome": "STAV"
+    },
+    {
+     "rt": false,
+     "nome": "Trenord"
+    }
+   ]
+  },
+  "Marche": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Molise": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Piemonte": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "Bus"
+    },
+    {
+     "rt": true,
+     "nome": "GrandaBus"
+    },
+    {
+     "rt": true,
+     "nome": "Gruppo Torinese Trasporti"
+    }
+   ]
+  },
+  "Puglia": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "Bari"
+    },
+    {
+     "rt": false,
+     "nome": "Brindisi"
+    },
+    {
+     "rt": false,
+     "nome": "Brindisi Extraurbano"
+    },
+    {
+     "rt": false,
+     "nome": "Brindisi Francavilla"
+    },
+    {
+     "rt": false,
+     "nome": "Brindisi Ostuni"
+    },
+    {
+     "rt": false,
+     "nome": "Ferrotramviaria"
+    },
+    {
+     "rt": false,
+     "nome": "Lecce"
+    }
+   ]
+  },
+  "Sardegna": {
+   "stato": "orari",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "ARST"
+    },
+    {
+     "rt": false,
+     "nome": "ASPO Olbia"
+    },
+    {
+     "rt": false,
+     "nome": "ATP Nuoro"
+    },
+    {
+     "rt": false,
+     "nome": "ATP Sassari"
+    },
+    {
+     "rt": false,
+     "nome": "CTM"
+    },
+    {
+     "rt": false,
+     "nome": "Contributate"
+    },
+    {
+     "rt": false,
+     "nome": "Ferries Collegamenti isole minori"
+    },
+    {
+     "rt": false,
+     "nome": "Ferries Collegamenti marittimi Corsica"
+    },
+    {
+     "rt": false,
+     "nome": "Planes Cagliari Airport"
+    },
+    {
+     "rt": false,
+     "nome": "Planes Olbia Airport"
+    }
+   ]
+  },
+  "Sicilia": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": false,
+     "nome": "Catania AMTS"
+    },
+    {
+     "rt": false,
+     "nome": "FCE Circumetnea"
+    },
+    {
+     "rt": true,
+     "nome": "Messina ATM"
+    },
+    {
+     "rt": false,
+     "nome": "Palermo AMAT"
+    },
+    {
+     "rt": false,
+     "nome": "intercity coaches"
+    }
+   ]
+  },
+  "Toscana": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "AT"
+    },
+    {
+     "rt": false,
+     "nome": "Autolinee LineeRegionali"
+    },
+    {
+     "rt": false,
+     "nome": "GEST"
+    },
+    {
+     "rt": false,
+     "nome": "TFT"
+    },
+    {
+     "rt": false,
+     "nome": "Toremar"
+    }
+   ]
+  },
+  "Trentino-Alto Adige": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "STA"
+    },
+    {
+     "rt": false,
+     "nome": "STA flex"
+    },
+    {
+     "rt": true,
+     "nome": "Trasporti"
+    }
+   ]
+  },
+  "Umbria": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Valle d'Aosta": {
+   "stato": "treni",
+   "aziende": []
+  },
+  "Veneto": {
+   "stato": "rt",
+   "aziende": [
+    {
+     "rt": true,
+     "nome": "ATV Verona"
+    },
+    {
+     "rt": true,
+     "nome": "Busitalia"
+    },
+    {
+     "rt": false,
+     "nome": "Mobilita di Marca"
+    },
+    {
+     "rt": true,
+     "nome": "Venezia Bus"
+    },
+    {
+     "rt": true,
+     "nome": "Venezia Ferries"
+    }
+   ]
+  }
+ },
+ "altri": []
+}

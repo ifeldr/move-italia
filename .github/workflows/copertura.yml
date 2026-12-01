@@ -1,0 +1,39 @@
+name: Aggiorna copertura
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"   # ogni lunedì (orario UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dati
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Genera data/copertura.json
+        run: python scripts/copertura.py
+
+      - name: Commit se la copertura è cambiata
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -I '"aggiornato"' -- data/copertura.json; then
+            echo "Nessuna modifica"
+          else
+            git add data/copertura.json
+            git commit -m "Aggiorna copertura $(date -u +%F)"
+            git pull --rebase
+            git push
+          fi

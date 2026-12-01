@@ -1,33 +1,39 @@
 import * as api from './api.js';
 import {
   esc, h, fmtTime, fmtDate, fmtDuration, minutesUntil, sameDay, localInputValue, inputToIso,
-  distanceM, fmtDistance, legPoints, store, debounce, getPosition,
+  distanceM, fmtDistance, legPoints, store, debounce, getPosition, shareLink, whatsappUrl, offline,
 } from './util.js';
 import {
   modeLabel, isTransit, lineColors, lineBadge, lineName, timeCell, trackOf, errorBox, loading,
+  collectAlerts, alertsBox, offlineNote,
 } from './ui.js';
 import { viewMap } from './map.js';
+import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
+import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
+const BOARD_REFRESH_MS = 30000;
 
 // Stato della vista corrente: tutto ciò che va fermato al cambio pagina.
-let view = { ctrl: new AbortController(), timers: [], maps: [] };
+let view = { ctrl: new AbortController(), timers: [], maps: [], cleanup: [] };
 
 function resetView() {
   view.ctrl.abort();
   view.timers.forEach(clearInterval);
   view.maps.forEach((m) => m.remove());
-  view = { ctrl: new AbortController(), timers: [], maps: [] };
+  view.cleanup.forEach((fn) => { try { fn(); } catch { /* ignora */ } });
+  view = { ctrl: new AbortController(), timers: [], maps: [], cleanup: [] };
 }
 
-function signal() {
-  return view.ctrl.signal;
-}
+const signal = () => view.ctrl.signal;
+const isAbort = (e) => e && e.name === 'AbortError';
 
-function ignoreAbort(e) {
-  if (e && e.name === 'AbortError') return true;
-  return false;
+/** Aggiornamento periodico: solo con pagina visibile e senza blocco per troppe richieste. */
+function every(ms, fn) {
+  view.timers.push(setInterval(() => {
+    if (document.visibilityState === 'visible' && !api.isBackingOff()) fn();
+  }, ms));
 }
 
 // ---------------------------------------------------------------- mappa
@@ -43,40 +49,71 @@ function makeMap(el) {
   return map;
 }
 
+// ---------------------------------------------------------------- condivisione
+
+function shareButtons(title) {
+  const el = h(`<div class="share">
+    <button type="button" class="btn small secondary" data-act="share">⤴ ${esc(t('Condividi'))}</button>
+    <a class="btn small secondary" data-act="wa" target="_blank" rel="noopener">WhatsApp</a>
+  </div>`);
+  const wa = el.querySelector('[data-act=wa]');
+  const refresh = () => { wa.href = whatsappUrl(title()); };
+  refresh();
+  wa.addEventListener('mouseenter', refresh);
+  wa.addEventListener('focus', refresh);
+  wa.addEventListener('click', refresh);
+  el.querySelector('[data-act=share]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    const r = await shareLink(title());
+    if (r === 'copied') {
+      const old = b.textContent;
+      b.textContent = `✓ ${t('Link copiato')}`;
+      setTimeout(() => { b.textContent = old; }, 2000);
+    }
+  });
+  return el;
+}
+
 // ---------------------------------------------------------------- preferiti e recenti
 
+const favKey = (f) => `${f.id}|${f.line || ''}|${f.dir || ''}`;
 const favs = () => store.get('preferiti', []);
-const isFav = (id) => favs().some((f) => f.id === id);
+const isFav = (f) => favs().some((x) => favKey(x) === favKey(f));
 
-function toggleFav(stop) {
+function toggleFav(f) {
   const list = favs();
-  const i = list.findIndex((f) => f.id === stop.id);
-  if (i >= 0) list.splice(i, 1); else list.push(stop);
+  const i = list.findIndex((x) => favKey(x) === favKey(f));
+  if (i >= 0) list.splice(i, 1); else list.push(f);
   store.set('preferiti', list);
   return i < 0;
 }
 
 function addRecent(stop) {
   const list = store.get('recenti', []).filter((r) => r.id !== stop.id);
-  list.unshift(stop);
+  list.unshift({ id: stop.id, name: stop.name });
   store.set('recenti', list.slice(0, 8));
 }
 
+function stopHref(s) {
+  const q = new URLSearchParams({ n: s.name });
+  if (s.line) q.set('linea', s.line);
+  if (s.dir) q.set('dir', s.dir);
+  return `#/fermata/${encodeURIComponent(s.id)}?${q}`;
+}
+
 function stopLink(s, extra = '') {
-  return `<a class="row" href="#/fermata/${encodeURIComponent(s.id)}?n=${encodeURIComponent(s.name)}">
-    <span class="row-main">${esc(s.name)}</span>${extra}<span class="chev">›</span></a>`;
+  const sub = s.line ? `<small class="muted">${esc(t('linea'))} ${esc(s.line)}${s.dir ? ` → ${esc(s.dir)}` : ''}</small>` : '';
+  return `<a class="row" href="${stopHref(s)}">
+    <span class="row-main">${esc(s.name)}${sub}</span>${extra}<span class="chev">›</span></a>`;
 }
 
 function areaOf(m) {
   const areas = (m.areas || []).filter((a) => a.name && a.name !== m.name);
-  const main_ = areas.find((a) => a.matched) || areas.find((a) => a.default) || areas[0];
-  return main_ ? main_.name : '';
+  const a = areas.find((x) => x.matched) || areas.find((x) => x.default) || areas[0];
+  return a ? a.name : '';
 }
 
-/** Ordina i risultati mettendo prima quelli italiani. */
-function italyFirst(list) {
-  return [...list].sort((a, b) => (b.country === 'IT') - (a.country === 'IT'));
-}
+const italyFirst = (list) => [...list].sort((a, b) => (b.country === 'IT') - (a.country === 'IT'));
 
 // ---------------------------------------------------------------- campo di ricerca con suggerimenti
 
@@ -84,7 +121,7 @@ function placeInput(container, { placeholder, stopsOnly, value, onPick, allowPos
   const el = h(`<div class="ac">
     <div class="ac-field">
       <input type="search" autocomplete="off" enterkeyhint="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">
-      ${allowPosition ? '<button type="button" class="icon-btn" title="Usa la mia posizione" aria-label="Usa la mia posizione">◎</button>' : ''}
+      ${allowPosition ? `<button type="button" class="icon-btn" title="${esc(t('Usa la mia posizione'))}" aria-label="${esc(t('Usa la mia posizione'))}">◎</button>` : ''}
     </div>
     <ul class="ac-list" hidden></ul>
   </div>`);
@@ -118,19 +155,20 @@ function placeInput(container, { placeholder, stopsOnly, value, onPick, allowPos
     if (q.length < 3) { show([]); return; }
     ctrl && ctrl.abort();
     ctrl = new AbortController();
-    view.ctrl.signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+    signal().addEventListener('abort', () => ctrl.abort(), { once: true });
     try {
       const res = await api.geocode(q, { stopsOnly, signal: ctrl.signal });
+      const kind = (m) => (m.type === 'STOP' ? t('Fermata') : m.type === 'ADDRESS' ? t('Indirizzo') : t('Luogo'));
       show(italyFirst(res).slice(0, 8).map((m) => ({
         name: m.name,
         id: m.id,
         lat: m.lat,
         lon: m.lon,
         place: m.type === 'STOP' ? m.id : `${m.lat},${m.lon}`,
-        sub: [m.type === 'STOP' ? 'Fermata' : m.type === 'ADDRESS' ? 'Indirizzo' : 'Luogo', areaOf(m)].filter(Boolean).join(' · '),
+        sub: [kind(m), areaOf(m)].filter(Boolean).join(' · '),
       })));
     } catch (e) {
-      if (!ignoreAbort(e)) { list.innerHTML = `<li class="err">${esc(e.message)}</li>`; list.hidden = false; }
+      if (!isAbort(e)) { list.innerHTML = `<li class="err">${esc(e.message)}</li>`; list.hidden = false; }
     }
   }, 300);
 
@@ -143,10 +181,10 @@ function placeInput(container, { placeholder, stopsOnly, value, onPick, allowPos
 
   if (allowPosition) {
     el.querySelector('.icon-btn').addEventListener('click', async () => {
-      input.value = 'Ricerca posizione…';
+      input.value = t('Ricerca posizione…');
       try {
         const p = await getPosition();
-        picked = { name: 'La mia posizione', place: `${p.lat},${p.lon}`, lat: p.lat, lon: p.lon };
+        picked = { name: t('La mia posizione'), place: `${p.lat},${p.lon}`, lat: p.lat, lon: p.lon };
         input.value = picked.name;
         onPick && onPick(picked);
       } catch (e) {
@@ -163,75 +201,62 @@ function placeInput(container, { placeholder, stopsOnly, value, onPick, allowPos
   };
 }
 
-// ---------------------------------------------------------------- banner scioperi
-
-let strikesCache;
-async function loadStrikes() {
-  if (!strikesCache) {
-    strikesCache = fetch('data/scioperi.json', { cache: 'no-cache' }).then((r) => {
-      if (!r.ok) throw new Error('Dati scioperi non disponibili');
-      return r.json();
-    }).catch((e) => { strikesCache = null; throw e; });
-  }
-  return strikesCache;
-}
-
-function todayIso() {
-  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
-}
+// ---------------------------------------------------------------- HOME
 
 async function strikeBanner(el) {
   try {
     const data = await loadStrikes();
-    const t = todayIso();
-    const oggi = data.scioperi.filter((s) => s.dal <= t && s.al >= t);
+    const d = isoDay(0);
+    const oggi = data.scioperi.filter((s) => s.dal <= d && s.al >= d);
     if (!oggi.length) return;
     const naz = oggi.filter((s) => /nazional/i.test(s.ambito)).length;
-    el.innerHTML = `<a class="banner" href="#/scioperi">⚠ Oggi ${oggi.length === 1 ? 'è previsto 1 sciopero' : `sono previsti ${oggi.length} scioperi`} nei trasporti${naz ? ` (${naz} nazional${naz === 1 ? 'e' : 'i'})` : ''}. Dettagli ›</a>`;
+    el.innerHTML = `<a class="banner" href="#/scioperi">⚠ ${esc(tn(oggi.length, 'Oggi è previsto 1 sciopero nei trasporti', 'Oggi sono previsti {n} scioperi nei trasporti'))}${naz ? ` (${esc(tn(naz, '1 nazionale', '{n} nazionali'))})` : ''}. ${esc(t('Dettagli'))} ›</a>`;
   } catch { /* nessun banner */ }
 }
 
-// ---------------------------------------------------------------- HOME
-
 function viewHome() {
-  document.title = 'Move Italia – orari e partenze';
+  document.title = `Move Italia – ${t('orari e partenze')}`;
   main.innerHTML = `
     <div id="strike"></div>
     <section class="card">
-      <h1>Partenze in tempo reale</h1>
-      <p class="hint">Cerca una fermata, una stazione o un approdo in tutta Italia.</p>
+      <h1>${esc(t('Partenze in tempo reale'))}</h1>
+      <p class="hint">${esc(t('Cerca una fermata, una stazione o un approdo in tutta Italia.'))}</p>
       <div id="search"></div>
-      <button class="btn secondary" id="near">◎ Fermate vicino a me</button>
+      <button class="btn secondary" id="near">◎ ${esc(t('Fermate vicino a me'))}</button>
       <div id="nearList"></div>
     </section>
     <section class="card" id="favBox"></section>
-    <section class="card" id="recBox"></section>`;
+    <section class="card" id="recBox"></section>
+    <section class="card links">
+      <a href="#/copertura">🗺 ${esc(t('Dove funziona: copertura per regione'))} ›</a>
+    </section>`;
 
   strikeBanner(main.querySelector('#strike'));
   placeInput(main.querySelector('#search'), {
-    placeholder: 'Es. Venezia Mestre, Duomo, Termini…',
+    placeholder: t('Es. Venezia Mestre, Duomo, Termini…'),
     stopsOnly: true,
-    onPick: (p) => { location.hash = `#/fermata/${encodeURIComponent(p.id)}?n=${encodeURIComponent(p.name)}`; },
+    onPick: (p) => { location.hash = stopHref({ id: p.id, name: p.name }); },
   }).focus();
 
   const fav = favs();
-  main.querySelector('#favBox').innerHTML = `<h2>Preferiti</h2>${fav.length
+  main.querySelector('#favBox').innerHTML = `<h2>${esc(t('Preferiti'))}</h2>${fav.length
     ? `<div class="list">${fav.map((s) => stopLink(s)).join('')}</div>`
-    : '<p class="hint">Apri una fermata e tocca ☆ per aggiungerla qui.</p>'}`;
+    : `<p class="hint">${esc(t('Apri una fermata e tocca ☆ per aggiungerla qui. Se filtri una linea, salvi solo quella.'))}</p>`}`;
 
-  const rec = store.get('recenti', []).filter((r) => !isFav(r.id));
+  const favIds = new Set(fav.filter((f) => !f.line).map((f) => f.id));
+  const rec = store.get('recenti', []).filter((r) => !favIds.has(r.id));
   const recBox = main.querySelector('#recBox');
-  if (rec.length) recBox.innerHTML = `<h2>Recenti</h2><div class="list">${rec.map((s) => stopLink(s)).join('')}</div>`;
+  if (rec.length) recBox.innerHTML = `<h2>${esc(t('Recenti'))}</h2><div class="list">${rec.map((s) => stopLink(s)).join('')}</div>`;
   else recBox.remove();
 
   main.querySelector('#near').addEventListener('click', () => nearby(main.querySelector('#nearList')));
 }
 
 async function nearby(box) {
-  box.innerHTML = loading('Ricerca della posizione…');
+  box.innerHTML = loading(t('Ricerca della posizione…'));
   try {
     const me = await getPosition();
-    box.innerHTML = loading('Ricerca fermate vicine…');
+    box.innerHTML = loading(t('Ricerca fermate vicine…'));
     const d = 0.006; // circa 500-650 m
     const stops = await api.stopsInBox(`${me.lat - d},${me.lon - d}`, `${me.lat + d},${me.lon + d}`, { signal: signal() });
     const byName = new Map();
@@ -244,37 +269,64 @@ async function nearby(box) {
     const list = [...byName.values()].sort((a, b) => a.dist - b.dist).slice(0, 15);
     box.innerHTML = list.length
       ? `<div class="list">${list.map((s) => stopLink(s, `<span class="muted">${fmtDistance(s.dist)}</span>`)).join('')}</div>`
-      : '<p class="hint">Nessuna fermata trovata nel raggio di circa 500 m.</p>';
+      : `<p class="hint">${esc(t('Nessuna fermata trovata nel raggio di circa 500 m.'))}</p>`;
   } catch (e) {
-    if (!ignoreAbort(e)) box.innerHTML = errorBox(e);
+    if (!isAbort(e)) box.innerHTML = errorBox(e);
   }
 }
 
 // ---------------------------------------------------------------- FERMATA
 
+const lineKey = (st) => lineName(st);
+const dirOf = (st) => st.headsign || (st.tripTo && st.tripTo.name) || '';
+
 function viewStop(stopId, params) {
-  let name = params.get('n') || 'Fermata';
+  let name = params.get('n') || t('Fermata');
+  const filter = { line: params.get('linea') || '', dir: params.get('dir') || '' };
   document.title = `${name} – Move Italia`;
   main.innerHTML = `
+    <div id="strikeBox"></div>
     <section class="card">
       <div class="head">
         <h1 id="stopName">${esc(name)}</h1>
-        <button class="icon-btn star" id="fav" aria-label="Preferito">${isFav(stopId) ? '★' : '☆'}</button>
+        <button class="icon-btn star" id="fav" aria-label="${esc(t('Preferito'))}">☆</button>
       </div>
       <div class="toolbar">
         <span class="muted" id="updated"></span>
-        <a class="btn small secondary" id="toPlan" href="#/percorso">Percorso da qui</a>
-        <button class="btn small secondary" id="refresh">↻ Aggiorna</button>
+        <button class="btn small secondary" id="refresh">↻ ${esc(t('Aggiorna'))}</button>
       </div>
+      <div class="toolbar">
+        <a class="btn small secondary" id="toPlan" href="#/percorso">${esc(t('Percorso da qui'))}</a>
+        <a class="btn small secondary" id="toBoard" href="#/">${esc(t('Tabellone'))}</a>
+        <span id="shareSlot"></span>
+      </div>
+      <div class="filters" id="lineChips"></div>
+      <div class="filters" id="dirChips"></div>
+      <div id="alertsBox"></div>
+      <div id="offlineBox"></div>
       <div id="deps">${loading()}</div>
-      <button class="btn secondary" id="more" hidden>Mostra altre partenze</button>
+      <button class="btn secondary" id="more" hidden>${esc(t('Mostra altre partenze'))}</button>
     </section>
     <section class="card map-card"><div class="map" id="map"></div></section>`;
 
   const depsEl = main.querySelector('#deps');
   const moreBtn = main.querySelector('#more');
+  const favBtn = main.querySelector('#fav');
   let cursor = null;
   let map = null;
+  let all = [];
+  let strikesDone = false;
+  let extraPages = false;
+
+  main.querySelector('#shareSlot').append(shareButtons(() => `${name}${filter.line ? ` – ${t('linea')} ${filter.line}` : ''}: ${t('prossime partenze')}`));
+
+  const syncUrl = () => {
+    const href = stopHref({ id: stopId, name, line: filter.line, dir: filter.dir });
+    history.replaceState(null, '', href);
+    main.querySelector('#toBoard').href = `#/tabellone/${encodeURIComponent(stopId)}?${href.split('?')[1]}`;
+    favBtn.textContent = isFav({ id: stopId, line: filter.line, dir: filter.dir }) ? '★' : '☆';
+    favBtn.title = filter.line ? t('Salva la linea {l} in questa fermata', { l: filter.line }) : t('Salva la fermata');
+  };
 
   const updateHeader = (place) => {
     if (place && place.name && !params.get('n')) {
@@ -284,28 +336,73 @@ function viewStop(stopId, params) {
     }
     const from = encodeURIComponent(JSON.stringify({ name, place: stopId }));
     main.querySelector('#toPlan').href = `#/percorso?da=${from}`;
+    syncUrl();
   };
   updateHeader();
 
-  main.querySelector('#fav').addEventListener('click', (e) => {
-    const added = toggleFav({ id: stopId, name });
-    e.currentTarget.textContent = added ? '★' : '☆';
+  favBtn.addEventListener('click', () => {
+    toggleFav({ id: stopId, name, line: filter.line || undefined, dir: filter.dir || undefined });
+    syncUrl();
   });
 
   const rowHtml = (st) => {
     const cancelled = st.cancelled || st.tripCancelled;
     const mins = minutesUntil(st.place.departure || st.place.scheduledDeparture);
-    const soon = !cancelled && mins >= 0 && mins < 60 ? `<span class="soon">${mins <= 0 ? 'ora' : `${mins} min`}</span>` : '';
+    const soon = !cancelled && mins >= 0 && mins < 60 ? `<span class="soon">${mins <= 0 ? esc(t('ora')) : `${mins} min`}</span>` : '';
     const day = sameDay(st.place.scheduledDeparture || st.place.departure, Date.now()) ? ''
       : `<span class="muted">${esc(fmtDate(st.place.scheduledDeparture || st.place.departure))}</span>`;
     return `<a class="dep${cancelled ? ' is-cancelled' : ''}" href="#/corsa/${encodeURIComponent(st.tripId)}?da=${encodeURIComponent(st.place.stopId || stopId)}">
       <div class="dep-time">${timeCell(st.place, 'departure', { realTime: st.realTime, cancelled })}${day}</div>
       <div class="dep-line">${lineBadge(st)}</div>
-      <div class="dep-dest"><span class="dest">${esc(st.headsign || (st.tripTo && st.tripTo.name) || '')}</span>
-        <small class="muted">${esc(st.agencyName || modeLabel(st.mode))}${st.realTime ? ' · <span class="live">● tempo reale</span>' : ' · programmato'}</small></div>
+      <div class="dep-dest"><span class="dest">${esc(dirOf(st))}</span>
+        <small class="muted">${esc(st.agencyName || modeLabel(st.mode))} · ${st.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('programmato'))}</small></div>
       <div class="dep-side">${soon}${trackOf(st.place)}</div>
     </a>`;
   };
+
+  const renderChips = () => {
+    const lines = new Map();
+    for (const st of all) if (!lines.has(lineKey(st))) lines.set(lineKey(st), st);
+    if (filter.line && !lines.has(filter.line)) lines.set(filter.line, { routeShortName: filter.line, mode: 'BUS' });
+    const chipsEl = main.querySelector('#lineChips');
+    chipsEl.innerHTML = lines.size > 1 || filter.line
+      ? `<button type="button" class="chip${filter.line ? '' : ' on'}" data-line="">${esc(t('Tutte'))}</button>${[...lines.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+        .map(([k, st]) => `<button type="button" class="chip line-chip${filter.line === k ? ' on' : ''}" data-line="${esc(k)}">${lineBadge(st)}</button>`).join('')}`
+      : '';
+    const dirEl = main.querySelector('#dirChips');
+    if (filter.line) {
+      const dirs = [...new Set(all.filter((st) => lineKey(st) === filter.line).map(dirOf).filter(Boolean))];
+      if (filter.dir && !dirs.includes(filter.dir)) dirs.push(filter.dir);
+      dirEl.innerHTML = dirs.length > 1 || filter.dir
+        ? `<button type="button" class="chip${filter.dir ? '' : ' on'}" data-dir="">${esc(t('Tutte le direzioni'))}</button>${dirs.map((d) => `<button type="button" class="chip${filter.dir === d ? ' on' : ''}" data-dir="${esc(d)}">→ ${esc(d)}</button>`).join('')}`
+        : '';
+    } else dirEl.innerHTML = '';
+  };
+
+  const render = () => {
+    renderChips();
+    const shown = all.filter((st) => (!filter.line || lineKey(st) === filter.line) && (!filter.dir || dirOf(st) === filter.dir));
+    depsEl.innerHTML = shown.map(rowHtml).join('')
+      || `<p class="hint">${esc(filter.line ? t('Nessuna partenza di questa linea tra quelle caricate: prova «Mostra altre partenze».') : t('Nessuna partenza nelle prossime ore.'))}</p>`;
+    main.querySelector('#alertsBox').innerHTML = alertsBox(collectAlerts(filter.line ? all.filter((st) => lineKey(st) === filter.line) : all));
+  };
+
+  main.querySelector('#lineChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-line]');
+    if (!b) return;
+    filter.line = b.dataset.line;
+    filter.dir = '';
+    syncUrl();
+    render();
+  });
+  main.querySelector('#dirChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dir]');
+    if (!b) return;
+    filter.dir = b.dataset.dir;
+    syncUrl();
+    render();
+  });
 
   const drawMap = (place) => {
     if (map || !place || place.lat == null) return;
@@ -315,124 +412,325 @@ function viewStop(stopId, params) {
     L.circleMarker([place.lat, place.lon], { radius: 9, color: '#0b5394', fillOpacity: 0.8 }).addTo(map).bindTooltip(name);
   };
 
-  const load = async (append) => {
+  const showStrikes = async () => {
+    if (strikesDone || !all.length) return;
+    strikesDone = true;
     try {
-      const res = await api.stoptimes(stopId, { n: 20, pageCursor: append ? cursor : undefined, signal: signal() });
-      const items = res.stopTimes || [];
-      const place = res.place || (items[0] && items[0].place);
-      updateHeader(place);
-      drawMap(place);
-      if (!append) addRecent({ id: stopId, name });
-      cursor = res.nextPageCursor;
-      const html = items.map(rowHtml).join('');
-      if (append) depsEl.insertAdjacentHTML('beforeend', html);
-      else depsEl.innerHTML = html || '<p class="hint">Nessuna partenza nelle prossime ore.</p>';
-      moreBtn.hidden = !cursor || !items.length;
-      main.querySelector('#updated').textContent = `Aggiornato alle ${fmtTime(new Date().toISOString())}`;
+      const agencies = [...new Set(all.map((st) => st.agencyName).filter(Boolean))];
+      const modes = [...new Set(all.map((st) => st.mode))];
+      main.querySelector('#strikeBox').innerHTML = strikeNotice(await strikesForStop(agencies, modes));
+    } catch { /* niente avviso */ }
+  };
+
+  const applyResponse = (res, append) => {
+    const items = res.stopTimes || [];
+    const place = res.place || (items[0] && items[0].place);
+    updateHeader(place);
+    drawMap(place);
+    cursor = res.nextPageCursor;
+    all = append ? all.concat(items) : items;
+    render();
+    moreBtn.hidden = !cursor || !items.length;
+  };
+
+  const load = async (append, force) => {
+    try {
+      const res = await api.stoptimes(stopId, {
+        n: filter.line ? 40 : 20, pageCursor: append ? cursor : undefined, signal: signal(), force,
+      });
+      main.querySelector('#offlineBox').innerHTML = '';
+      if (!append) {
+        addRecent({ id: stopId, name });
+        offline.save(`stop:${stopId}`, res);
+        extraPages = false;
+      }
+      applyResponse(res, append);
+      main.querySelector('#updated').textContent = t('Aggiornato alle {ora}', { ora: fmtTime(new Date().toISOString()) });
+      showStrikes();
     } catch (e) {
-      if (!ignoreAbort(e)) depsEl.innerHTML = errorBox(e);
+      if (isAbort(e)) return;
+      const saved = !append && !all.length && offline.load(`stop:${stopId}`);
+      if (saved) {
+        const limit = Date.now() - 60000;
+        const res = { ...saved.data, stopTimes: (saved.data.stopTimes || []).filter((st) => new Date(st.place.departure || st.place.scheduledDeparture).getTime() > limit) };
+        applyResponse(res, false);
+        main.querySelector('#offlineBox').innerHTML = offlineNote(saved.at);
+      } else if (!all.length) depsEl.innerHTML = errorBox(e);
+      else main.querySelector('#offlineBox').innerHTML = errorBox(e);
     }
   };
 
-  main.querySelector('#refresh').addEventListener('click', () => load(false));
-  moreBtn.addEventListener('click', () => load(true));
+  main.querySelector('#refresh').addEventListener('click', () => load(false, true));
+  moreBtn.addEventListener('click', () => { extraPages = true; load(true); });
   load(false);
-  view.timers.push(setInterval(() => { if (document.visibilityState === 'visible' && window.scrollY < 400) load(false); }, REFRESH_MS));
+  // Non aggiorna da solo se l'utente sta scorrendo o ha caricato altre pagine.
+  every(REFRESH_MS, () => { if (window.scrollY < 400 && !extraPages) load(false); });
+}
+
+// ---------------------------------------------------------------- TABELLONE
+
+function viewBoard(stopId, params) {
+  let name = params.get('n') || t('Fermata');
+  const line = params.get('linea') || '';
+  const dir = params.get('dir') || '';
+  document.body.classList.add('board-mode');
+  view.cleanup.push(() => document.body.classList.remove('board-mode'));
+  document.title = `${name} – ${t('Tabellone')}`;
+  main.innerHTML = `<section class="board">
+    <header class="board-head">
+      <div>
+        <h1 id="bName">${esc(name)}</h1>
+        <div class="board-sub">${line ? `${esc(t('linea'))} ${esc(line)}${dir ? ` → ${esc(dir)}` : ''} · ` : ''}${esc(t('Partenze'))}</div>
+      </div>
+      <div class="board-clock" id="clock"></div>
+    </header>
+    <table class="board-table">
+      <thead><tr><th>${esc(t('Ora'))}</th><th>${esc(t('Linea'))}</th><th>${esc(t('Destinazione'))}</th><th>${esc(t('Bin.'))}</th><th>${esc(t('Stato'))}</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5">${esc(t('Caricamento…'))}</td></tr></tbody>
+    </table>
+    <div class="board-alerts" id="bAlerts"></div>
+    <footer class="board-foot">
+      <span id="bUpd"></span>
+      <span class="board-actions">
+        <button type="button" class="btn small secondary" id="fs">⛶ ${esc(t('Schermo intero'))}</button>
+        <a class="btn small secondary" href="${stopHref({ id: stopId, name, line, dir })}">✕ ${esc(t('Chiudi'))}</a>
+      </span>
+      <span>Move Italia · ${esc(t('dati'))} Transitous</span>
+    </footer>
+  </section>`;
+
+  const clock = main.querySelector('#clock');
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Rome' }); };
+  tick();
+  view.timers.push(setInterval(tick, 1000));
+
+  main.querySelector('#fs').addEventListener('click', () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  });
+
+  // Tiene acceso lo schermo (dove supportato).
+  let lock = null;
+  const keepAwake = async () => {
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch { /* non supportato */ }
+  };
+  keepAwake();
+  document.addEventListener('visibilitychange', keepAwake, { signal: signal() });
+  view.cleanup.push(() => { if (lock) lock.release().catch(() => {}); });
+
+  const status = (st) => {
+    if (st.cancelled || st.tripCancelled) return `<span class="tag bad">${esc(t('Soppressa'))}</span>`;
+    if (!st.realTime) return `<span class="muted">${esc(t('programmato'))}</span>`;
+    const d = Math.round((new Date(st.place.departure) - new Date(st.place.scheduledDeparture)) / 60000);
+    if (!d) return `<span class="tag ok">${esc(t('in orario'))}</span>`;
+    return `<span class="tag ${d >= 5 ? 'bad' : 'warn'}">${d > 0 ? '+' : ''}${d}′</span>`;
+  };
+
+  const draw = (res, savedAt) => {
+    if (res.place && res.place.name && !params.get('n')) {
+      name = res.place.name;
+      main.querySelector('#bName').textContent = name;
+    }
+    const limit = Date.now() - 30000;
+    const rows = (res.stopTimes || [])
+      .filter((st) => (!line || lineKey(st) === line) && (!dir || dirOf(st) === dir))
+      .filter((st) => new Date(st.place.departure || st.place.scheduledDeparture).getTime() > limit)
+      .slice(0, 14);
+    main.querySelector('#rows').innerHTML = rows.length ? rows.map((st) => {
+      const mins = minutesUntil(st.place.departure || st.place.scheduledDeparture);
+      return `<tr class="${st.cancelled || st.tripCancelled ? 'is-cancelled' : ''}">
+        <td class="b-time">${esc(fmtTime(st.place.departure || st.place.scheduledDeparture))}${mins >= 0 && mins < 60 ? `<small>${mins <= 0 ? esc(t('ora')) : `${mins}′`}</small>` : ''}</td>
+        <td>${lineBadge(st)}</td>
+        <td class="b-dest">${esc(dirOf(st))}</td>
+        <td>${esc(st.place.track || st.place.scheduledTrack || '')}</td>
+        <td>${status(st)}</td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="5">${esc(t('Nessuna partenza nelle prossime ore.'))}</td></tr>`;
+    const al = collectAlerts(res.stopTimes || []);
+    main.querySelector('#bAlerts').innerHTML = al.length
+      ? `<div class="ticker"><span>⚠ ${al.map(({ alert: a }) => esc(a.headerText || a.descriptionText)).join(' ◆ ')}</span></div>` : '';
+    main.querySelector('#bUpd').textContent = savedAt
+      ? t('Dati salvati alle {ora} (server non raggiungibile)', { ora: fmtTime(new Date(savedAt).toISOString()) })
+      : t('Aggiornato alle {ora}', { ora: fmtTime(new Date().toISOString()) });
+  };
+
+  const load = async () => {
+    try {
+      const res = await api.stoptimes(stopId, { n: line ? 40 : 20, signal: signal() });
+      offline.save(`stop:${stopId}`, res);
+      draw(res, null);
+    } catch (e) {
+      if (isAbort(e)) return;
+      const saved = offline.load(`stop:${stopId}`);
+      if (saved) draw(saved.data, saved.at);
+      else main.querySelector('#rows').innerHTML = `<tr><td colspan="5">${esc(e.message)}</td></tr>`;
+    }
+  };
+
+  load();
+  every(BOARD_REFRESH_MS, load);
 }
 
 // ---------------------------------------------------------------- CORSA
 
-async function viewTrip(tripId, params) {
+function viewTrip(tripId, params) {
   const fromStop = params.get('da');
-  document.title = 'Corsa – Move Italia';
+  document.title = `${t('Corsa')} – Move Italia`;
   main.innerHTML = `<section class="card" id="tripBox">${loading()}</section>
     <section class="card map-card"><div class="map" id="map"></div></section>`;
   const box = main.querySelector('#tripBox');
+  let map = null;
+  let scrolled = false;
+  let title = t('Corsa');
 
-  const render = async () => {
-    try {
-      const it = await api.trip(tripId, { signal: signal() });
-      const leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
-      const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
-      const now = Date.now();
-      const dest = leg.headsign || (leg.tripTo && leg.tripTo.name) || leg.to.name;
-      document.title = `${lineName(leg)} → ${dest} – Move Italia`;
-      box.innerHTML = `
-        <div class="head"><h1>${lineBadge(leg)} <span>→ ${esc(dest)}</span></h1></div>
-        <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode), leg.tripShortName && leg.tripShortName !== lineName(leg) ? `corsa ${leg.tripShortName}` : ''].filter(Boolean).join(' · '))}
-          ${leg.realTime ? ' · <span class="live">● tempo reale</span>' : ' · orario programmato'}</p>
-        <ol class="timeline">${stops.map((s, i) => {
-          const t = s.departure || s.arrival || s.scheduledDeparture || s.scheduledArrival;
-          const past = t && new Date(t).getTime() < now - 60000;
-          const here = fromStop && (s.stopId === fromStop || s.parentId === fromStop);
-          const kind = i === stops.length - 1 ? 'arrival' : 'departure';
-          return `<li class="${past ? 'past' : ''}${here ? ' here' : ''}${s.cancelled ? ' is-cancelled' : ''}">
-            <div class="tl-time">${timeCell(s, kind, { realTime: leg.realTime })}</div>
-            <a class="tl-name" href="#/fermata/${encodeURIComponent(s.parentId || s.stopId || '')}?n=${encodeURIComponent(s.name)}">${esc(s.name)}</a>
-            ${trackOf(s)}
-          </li>`;
-        }).join('')}</ol>
-        <button class="btn small secondary" id="refresh">↻ Aggiorna</button>`;
-      box.querySelector('#refresh').addEventListener('click', render);
-      const here = box.querySelector('.here');
-      if (here && !render.scrolled) { here.scrollIntoView({ block: 'center' }); render.scrolled = true; }
+  const draw = (it, savedAt) => {
+    const leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
+    const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+    const now = Date.now();
+    const dest = leg.headsign || (leg.tripTo && leg.tripTo.name) || leg.to.name;
+    title = `${lineName(leg)} → ${dest}`;
+    document.title = `${title} – Move Italia`;
+    box.innerHTML = `
+      ${savedAt ? offlineNote(savedAt) : ''}
+      <div class="head"><h1>${lineBadge(leg)} <span>→ ${esc(dest)}</span></h1></div>
+      <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode), leg.tripShortName && leg.tripShortName !== lineName(leg) ? `${t('corsa')} ${leg.tripShortName}` : ''].filter(Boolean).join(' · '))}
+        · ${leg.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('orario programmato'))}</p>
+      ${alertsBox(collectAlerts([leg, ...stops]))}
+      <ol class="timeline">${stops.map((s, i) => {
+        const tt = s.departure || s.arrival || s.scheduledDeparture || s.scheduledArrival;
+        const past = tt && new Date(tt).getTime() < now - 60000;
+        const here = fromStop && (s.stopId === fromStop || s.parentId === fromStop);
+        const kind = i === stops.length - 1 ? 'arrival' : 'departure';
+        return `<li class="${past ? 'past' : ''}${here ? ' here' : ''}${s.cancelled ? ' is-cancelled' : ''}">
+          <div class="tl-time">${timeCell(s, kind, { realTime: leg.realTime })}</div>
+          <a class="tl-name" href="${stopHref({ id: s.parentId || s.stopId || '', name: s.name })}">${esc(s.name)}</a>
+          ${trackOf(s)}
+        </li>`;
+      }).join('')}</ol>
+      <div class="toolbar"><button class="btn small secondary" id="refresh">↻ ${esc(t('Aggiorna'))}</button><span id="shareSlot"></span></div>`;
+    box.querySelector('#refresh').addEventListener('click', () => render(true));
+    box.querySelector('#shareSlot').append(shareButtons(() => title));
+    const here = box.querySelector('.here');
+    if (here && !scrolled) { here.scrollIntoView({ block: 'center' }); scrolled = true; }
 
-      if (!render.map) {
-        const map = makeMap(main.querySelector('#map'));
-        render.map = map;
-        if (map) {
-          const { bg } = lineColors(leg);
-          const line = L.polyline(legPoints(leg), { color: bg, weight: 5 }).addTo(map);
-          stops.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4, color: bg, fillColor: '#fff', fillOpacity: 1 }).addTo(map).bindTooltip(s.name));
-          map.fitBounds(line.getBounds(), { padding: [20, 20] });
-        }
+    if (!map) {
+      map = makeMap(main.querySelector('#map'));
+      if (map) {
+        const { bg } = lineColors(leg);
+        const line = L.polyline(legPoints(leg), { color: bg, weight: 5 }).addTo(map);
+        stops.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4, color: bg, fillColor: '#fff', fillOpacity: 1 }).addTo(map).bindTooltip(s.name));
+        map.fitBounds(line.getBounds(), { padding: [20, 20] });
       }
+    }
+  };
+
+  const render = async (force) => {
+    try {
+      const it = await api.trip(tripId, { signal: signal(), force });
+      offline.save(`trip:${tripId}`, it);
+      draw(it, null);
     } catch (e) {
-      if (!ignoreAbort(e)) box.innerHTML = errorBox(e);
+      if (isAbort(e)) return;
+      const saved = offline.load(`trip:${tripId}`);
+      if (saved) draw(saved.data, saved.at);
+      else box.innerHTML = errorBox(e);
     }
   };
   render();
-  view.timers.push(setInterval(() => { if (document.visibilityState === 'visible') render(); }, REFRESH_MS));
+  every(REFRESH_MS, () => render());
 }
 
 // ---------------------------------------------------------------- PERCORSO
 
-function parsePlace(raw) {
+function parseJson(raw) {
   if (!raw) return null;
-  try {
-    const v = JSON.parse(raw);
-    return v && v.name && v.place ? v : null;
-  } catch { return null; }
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
+const GROUP_LABEL = { treni: 'Treni', bus: 'Bus e pullman', metro: 'Tram e metro', battelli: 'Battelli', impianti: 'Funivie e funicolari' };
+const DEFAULT_OPTS = { maxTransfers: null, groups: Object.keys(GROUP_LABEL), wheelchair: false, maxWalkMin: null };
+
 function viewPlan(params) {
-  document.title = 'Percorso – Move Italia';
+  document.title = `${t('Percorso')} – Move Italia`;
+  const opts = { ...DEFAULT_OPTS, ...(parseJson(params.get('o')) || store.get('percorso-opzioni', {})) };
   main.innerHTML = `
     <section class="card">
-      <h1>Calcola percorso</h1>
+      <h1>${esc(t('Calcola percorso'))}</h1>
       <form id="planForm" class="plan-form">
         <div id="from"></div>
-        <button type="button" class="icon-btn swap" id="swap" title="Inverti" aria-label="Inverti partenza e arrivo">⇅</button>
+        <button type="button" class="icon-btn swap" id="swap" title="${esc(t('Inverti partenza e arrivo'))}" aria-label="${esc(t('Inverti partenza e arrivo'))}">⇅</button>
         <div id="to"></div>
         <div class="row-inline">
-          <select id="arriveBy" aria-label="Tipo di orario">
-            <option value="0">Partenza alle</option>
-            <option value="1">Arrivo entro le</option>
+          <select id="arriveBy" aria-label="${esc(t('Tipo di orario'))}">
+            <option value="0">${esc(t('Partenza alle'))}</option>
+            <option value="1">${esc(t('Arrivo entro le'))}</option>
           </select>
-          <input type="datetime-local" id="when" aria-label="Data e ora">
+          <input type="datetime-local" id="when" aria-label="${esc(t('Data e ora'))}">
         </div>
-        <button class="btn" type="submit">Cerca</button>
+        <details class="opts" id="opts">
+          <summary>${esc(t('Opzioni'))} <small class="muted" id="optsSummary"></small></summary>
+          <div class="opts-grid">
+            <label>${esc(t('Cambi'))}
+              <select id="oTransfers">
+                <option value="">${esc(t('Qualsiasi'))}</option>
+                <option value="0">${esc(t('Solo diretti'))}</option>
+                <option value="1">${esc(t('Al massimo 1'))}</option>
+                <option value="2">${esc(t('Al massimo 2'))}</option>
+              </select>
+            </label>
+            <label>${esc(t('A piedi al massimo'))}
+              <select id="oWalk">
+                <option value="">${esc(t('Predefinito'))}</option>
+                <option value="5">5 min</option>
+                <option value="10">10 min</option>
+                <option value="15">15 min</option>
+                <option value="25">25 min</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="opts-modes"><legend>${esc(t('Mezzi'))}</legend>
+            ${Object.keys(GROUP_LABEL).map((g) => `<label class="chip"><input type="checkbox" name="g" value="${g}"> ${esc(t(GROUP_LABEL[g]))}</label>`).join('')}
+          </fieldset>
+          <label class="chk"><input type="checkbox" id="oWheel"> ${esc(t('Accessibile in carrozzina'))}</label>
+        </details>
+        <button class="btn" type="submit">${esc(t('Cerca'))}</button>
       </form>
     </section>
     <section id="results"></section>
     <section class="card map-card" id="mapCard" hidden><div class="map" id="map"></div></section>`;
 
-  const from = placeInput(main.querySelector('#from'), { placeholder: 'Da: fermata, indirizzo, luogo', value: parsePlace(params.get('da')), allowPosition: true });
-  const to = placeInput(main.querySelector('#to'), { placeholder: 'A: fermata, indirizzo, luogo', value: parsePlace(params.get('a')) });
+  const from = placeInput(main.querySelector('#from'), { placeholder: t('Da: fermata, indirizzo, luogo'), value: parseJson(params.get('da')), allowPosition: true });
+  const to = placeInput(main.querySelector('#to'), { placeholder: t('A: fermata, indirizzo, luogo'), value: parseJson(params.get('a')) });
   const when = main.querySelector('#when');
   const arriveBy = main.querySelector('#arriveBy');
   when.value = params.get('t') || localInputValue();
   arriveBy.value = params.get('arr') === '1' ? '1' : '0';
+
+  const oT = main.querySelector('#oTransfers');
+  const oW = main.querySelector('#oWalk');
+  const oWh = main.querySelector('#oWheel');
+  oT.value = opts.maxTransfers ?? '';
+  oW.value = opts.maxWalkMin ?? '';
+  oWh.checked = !!opts.wheelchair;
+  main.querySelectorAll('input[name=g]').forEach((c) => { c.checked = opts.groups.includes(c.value); });
+  const readOpts = () => ({
+    maxTransfers: oT.value === '' ? null : Number(oT.value),
+    maxWalkMin: oW.value === '' ? null : Number(oW.value),
+    wheelchair: oWh.checked,
+    groups: [...main.querySelectorAll('input[name=g]:checked')].map((c) => c.value),
+  });
+  const summarize = () => {
+    const o = readOpts();
+    const parts = [];
+    if (o.maxTransfers !== null) parts.push(o.maxTransfers === 0 ? t('solo diretti') : tn(o.maxTransfers, 'max 1 cambio', 'max {n} cambi'));
+    if (o.groups.length < Object.keys(GROUP_LABEL).length) parts.push(o.groups.map((g) => t(GROUP_LABEL[g])).join(', ') || t('nessun mezzo'));
+    if (o.maxWalkMin) parts.push(t('a piedi ≤ {n} min', { n: o.maxWalkMin }));
+    if (o.wheelchair) parts.push(t('accessibile'));
+    main.querySelector('#optsSummary').textContent = parts.length ? `(${parts.join(' · ')})` : '';
+  };
+  summarize();
+  main.querySelector('#opts').addEventListener('change', () => { store.set('percorso-opzioni', readOpts()); summarize(); });
 
   main.querySelector('#swap').addEventListener('click', () => {
     const a = from.value; from.value = to.value; to.value = a;
@@ -440,12 +738,11 @@ function viewPlan(params) {
 
   main.querySelector('#planForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!from.value || !to.value) { alert('Scegli partenza e arrivo dai suggerimenti.'); return; }
+    if (!from.value || !to.value) { alert(t('Scegli partenza e arrivo dai suggerimenti.')); return; }
+    const o = readOpts();
+    if (!o.groups.length) { alert(t('Scegli almeno un tipo di mezzo.')); return; }
     const q = new URLSearchParams({
-      da: JSON.stringify(from.value),
-      a: JSON.stringify(to.value),
-      t: when.value,
-      arr: arriveBy.value,
+      da: JSON.stringify(from.value), a: JSON.stringify(to.value), t: when.value, arr: arriveBy.value, o: JSON.stringify(o),
     });
     const target = `#/percorso?${q}`;
     if (location.hash === target) runPlan(); else location.hash = target;
@@ -453,25 +750,31 @@ function viewPlan(params) {
 
   const runPlan = async (cursor, append) => {
     const res = main.querySelector('#results');
-    if (!append) res.innerHTML = `<div class="card">${loading('Calcolo del percorso…')}</div>`;
+    if (!append) res.innerHTML = `<div class="card">${loading(t('Calcolo del percorso…'))}</div>`;
     try {
       const data = await api.plan(from.value.place, to.value.place, {
         time: inputToIso(when.value),
         arriveBy: arriveBy.value === '1',
         pageCursor: cursor,
         signal: signal(),
+        opts: readOpts(),
       });
       const its = (data.itineraries || []).concat(append ? [] : (data.direct || []).filter((d) => d.duration < 1800));
-      if (!append) res.innerHTML = '';
+      if (!append) {
+        res.innerHTML = '';
+        const bar = h(`<div class="toolbar results-bar"><b>${esc(from.value.name)} → ${esc(to.value.name)}</b></div>`);
+        bar.append(shareButtons(() => `${t('Percorso')}: ${from.value.name} → ${to.value.name}`));
+        res.append(bar);
+      }
       if (!its.length && !append) {
-        res.innerHTML = '<div class="card"><p class="hint">Nessuna soluzione trovata. Prova un altro orario o un punto vicino.</p></div>';
+        res.insertAdjacentHTML('beforeend', `<div class="card"><p class="hint">${esc(t('Nessuna soluzione trovata. Prova un altro orario, meno vincoli nelle opzioni o un punto vicino.'))}</p></div>`);
         return;
       }
-      its.forEach((it) => res.append(itineraryCard(it)));
       const old = res.querySelector('.later');
       old && old.remove();
+      its.forEach((it) => res.append(itineraryCard(it)));
       if (data.nextPageCursor) {
-        const btn = h('<button class="btn secondary later">Soluzioni successive</button>');
+        const btn = h(`<button class="btn secondary later">${esc(t('Soluzioni successive'))}</button>`);
         btn.addEventListener('click', () => runPlan(data.nextPageCursor, true));
         res.append(btn);
       }
@@ -480,7 +783,7 @@ function viewPlan(params) {
         first && first.click();
       }
     } catch (e) {
-      if (!ignoreAbort(e)) res.innerHTML = `<div class="card">${errorBox(e)}</div>`;
+      if (!isAbort(e)) res.innerHTML = `<div class="card">${errorBox(e)}</div>`;
     }
   };
 
@@ -509,30 +812,38 @@ function showItineraryOnMap(it) {
   planMap.fitBounds(planLayer.getBounds(), { padding: [20, 20] });
 }
 
+function placeName(p) {
+  if (p.name === 'START') return t('partenza');
+  if (p.name === 'END') return t('destinazione');
+  return p.name;
+}
+
 function itineraryCard(it) {
+  const mins = (l) => Math.max(1, Math.round(l.duration / 60));
   const chips = it.legs.map((l) => (isTransit(l.mode) ? lineBadge(l)
-    : `<span class="walk" title="${esc(modeLabel(l.mode))}">${l.mode === 'WALK' ? '🚶' : esc(modeLabel(l.mode))} ${Math.max(1, Math.round(l.duration / 60))}′</span>`)).join('<span class="sep">›</span>');
+    : `<span class="walk" title="${esc(modeLabel(l.mode))}">${l.mode === 'WALK' ? '🚶' : esc(modeLabel(l.mode))} ${mins(l)}′</span>`)).join('<span class="sep">›</span>');
   const rt = it.legs.some((l) => l.realTime);
   const day = sameDay(it.startTime, Date.now()) ? '' : `${fmtDate(it.startTime)} · `;
+  const transfers = it.transfers === 0 ? t('diretto') : tn(it.transfers, '1 cambio', '{n} cambi');
   const el = h(`<div class="card itin" tabindex="0">
     <div class="itin-head">
       <span class="itin-time">${esc(day)}${esc(fmtTime(it.startTime))} – ${esc(fmtTime(it.endTime))}</span>
-      <span class="muted">${fmtDuration(it.duration)} · ${it.transfers === 0 ? 'diretto' : `${it.transfers} camb${it.transfers === 1 ? 'io' : 'i'}`}${rt ? ' · <span class="live">●</span>' : ''}</span>
+      <span class="muted">${fmtDuration(it.duration)} · ${esc(transfers)}${rt ? ' · <span class="live">●</span>' : ''}</span>
     </div>
     <div class="chips">${chips}</div>
     <div class="legs" hidden></div>
   </div>`);
   const legsEl = el.querySelector('.legs');
-  legsEl.innerHTML = it.legs.map((l) => {
+  legsEl.innerHTML = alertsBox(collectAlerts(it.legs)) + it.legs.map((l) => {
     if (!isTransit(l.mode)) {
-      return `<div class="leg walkleg">${l.mode === 'WALK' ? 'A piedi' : esc(modeLabel(l.mode))} ${Math.max(1, Math.round(l.duration / 60))} min${l.distance ? ` (${fmtDistance(l.distance)})` : ''} fino a <b>${esc(l.to.name === 'END' ? 'destinazione' : l.to.name)}</b></div>`;
+      return `<div class="leg walkleg">${esc(t('{modo} {n} min fino a', { modo: l.mode === 'WALK' ? t('A piedi') : modeLabel(l.mode), n: mins(l) }))}${l.distance ? ` (${fmtDistance(l.distance)})` : ''} <b>${esc(placeName(l.to))}</b></div>`;
     }
     const n = (l.intermediateStops || []).length;
     return `<div class="leg">
       <div class="leg-line">${lineBadge(l)} <span>→ ${esc(l.headsign || l.to.name)}</span>
-        ${l.tripId ? `<a class="small-link" href="#/corsa/${encodeURIComponent(l.tripId)}?da=${encodeURIComponent(l.from.stopId || '')}">corsa ›</a>` : ''}</div>
+        ${l.tripId ? `<a class="small-link" href="#/corsa/${encodeURIComponent(l.tripId)}?da=${encodeURIComponent(l.from.stopId || '')}">${esc(t('corsa'))} ›</a>` : ''}</div>
       <div class="leg-stop">${timeCell(l.from, 'departure', { realTime: l.realTime, cancelled: l.cancelled })} <b>${esc(l.from.name)}</b> ${trackOf(l.from)}</div>
-      <div class="leg-mid muted">${n ? `${n} ${n === 1 ? 'fermata intermedia' : 'fermate intermedie'} · ` : ''}${fmtDuration(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ''}</div>
+      <div class="leg-mid muted">${n ? `${esc(tn(n, '1 fermata intermedia', '{n} fermate intermedie'))} · ` : ''}${fmtDuration(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ''}</div>
       <div class="leg-stop">${timeCell(l.to, 'arrival', { realTime: l.realTime, cancelled: l.cancelled })} <b>${esc(l.to.name)}</b> ${trackOf(l.to)}</div>
     </div>`;
   }).join('');
@@ -544,19 +855,19 @@ function itineraryCard(it) {
     el.classList.toggle('open', open);
     if (open) showItineraryOnMap(it);
   };
-  el.addEventListener('click', (e) => { if (!e.target.closest('a')) toggle(); });
-  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggle(); });
+  el.addEventListener('click', (e) => { if (!e.target.closest('a, details')) toggle(); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) toggle(); });
   return el;
 }
 
 // ---------------------------------------------------------------- SCIOPERI
 
 async function viewStrikes() {
-  document.title = 'Scioperi – Move Italia';
+  document.title = `${t('Scioperi')} – Move Italia`;
   main.innerHTML = `<section class="card">
-      <h1>Scioperi nei trasporti</h1>
-      <p class="hint">Fonte: calendario della Commissione di Garanzia Scioperi (CGSSE), tramite i dati aperti di onData.</p>
-      <input type="search" id="q" placeholder="Filtra per città, azienda, settore…" aria-label="Filtra scioperi">
+      <h1>${esc(t('Scioperi nei trasporti'))}</h1>
+      <p class="hint">${esc(t('Fonte: calendario della Commissione di Garanzia Scioperi (CGSSE), tramite i dati aperti di onData.'))}</p>
+      <input type="search" id="q" placeholder="${esc(t('Filtra per città, azienda, settore…'))}" aria-label="${esc(t('Filtra scioperi'))}">
       <div class="filters" id="filters"></div>
       <p class="muted" id="agg"></p>
     </section>
@@ -567,7 +878,7 @@ async function viewStrikes() {
     const sectors = [...new Set(data.scioperi.map((s) => s.settore))].sort();
     const active = new Set(store.get('scioperi-settori', sectors).filter((s) => sectors.includes(s)));
     if (!active.size) sectors.forEach((s) => active.add(s));
-    main.querySelector('#agg').textContent = `Dati aggiornati al ${new Date(data.aggiornato).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}`;
+    main.querySelector('#agg').textContent = t('Dati aggiornati al {data}', { data: new Date(data.aggiornato).toLocaleString(locale(), { timeZone: 'Europe/Rome' }) });
     const filters = main.querySelector('#filters');
     filters.innerHTML = sectors.map((s) => `<label class="chip"><input type="checkbox" value="${esc(s)}" ${active.has(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('');
     const q = main.querySelector('#q');
@@ -576,21 +887,22 @@ async function viewStrikes() {
       const text = q.value.trim().toLowerCase();
       const rows = data.scioperi.filter((s) => active.has(s.settore)
         && (!text || [s.settore, s.azienda, s.ambito, s.sindacato, s.modalita].join(' ').toLowerCase().includes(text)));
-      if (!rows.length) { listEl.innerHTML = '<div class="card"><p class="hint">Nessuno sciopero con questi filtri.</p></div>'; return; }
+      if (!rows.length) { listEl.innerHTML = `<div class="card"><p class="hint">${esc(t('Nessuno sciopero con questi filtri.'))}</p></div>`; return; }
       const byDay = new Map();
       for (const s of rows) {
         if (!byDay.has(s.dal)) byDay.set(s.dal, []);
         byDay.get(s.dal).push(s);
       }
-      const t = todayIso();
+      const today = isoDay(0);
+      const dayLabel = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
       listEl.innerHTML = [...byDay.entries()].map(([day, items]) => `
         <section class="card">
-          <h2>${esc(new Date(`${day}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}${day === t ? ' <span class="tag bad">oggi</span>' : ''}</h2>
+          <h2>${esc(dayLabel(day))}${day === today ? ` <span class="tag bad">${esc(t('oggi'))}</span>` : ''}</h2>
           ${items.map((s) => `<div class="strike">
             <div><b>${esc(s.azienda || s.settore)}</b> <span class="tag ${/nazional/i.test(s.ambito) ? 'bad' : 'warn'}">${esc(s.ambito)}</span></div>
-            <div class="muted">${esc(s.settore)}${s.sindacato ? ` · ${esc(s.sindacato)}` : ''}${s.al !== s.dal ? ` · fino al ${esc(new Date(`${s.al}T12:00:00`).toLocaleDateString('it-IT'))}` : ''}</div>
+            <div class="muted">${esc(s.settore)}${s.sindacato ? ` · ${esc(s.sindacato)}` : ''}${s.al !== s.dal ? ` · ${esc(t('fino al {data}', { data: new Date(`${s.al}T12:00:00`).toLocaleDateString(locale()) }))}` : ''}</div>
             ${s.modalita ? `<div>${esc(s.modalita)}</div>` : ''}
-            ${s.link ? `<a class="small-link" href="${esc(s.link)}" target="_blank" rel="noopener">Dettaglio CGSSE ›</a>` : ''}
+            ${s.link ? `<a class="small-link" href="${esc(s.link)}" target="_blank" rel="noopener">${esc(t('Dettaglio CGSSE'))} ›</a>` : ''}
           </div>`).join('')}
         </section>`).join('');
     };
@@ -606,34 +918,185 @@ async function viewStrikes() {
   }
 }
 
+// ---------------------------------------------------------------- COPERTURA
+
+const COVER = {
+  rt: { color: '#2e7d32', label: 'Bus e altri mezzi con tempo reale' },
+  orari: { color: '#f9a825', label: 'Bus e altri mezzi con solo orari' },
+  treni: { color: '#9e9e9e', label: 'Solo treni' },
+};
+const regId = (n) => `reg-${n.replace(/\W+/g, '-')}`;
+
+async function viewCoverage() {
+  document.title = `${t('Copertura')} – Move Italia`;
+  main.innerHTML = `<section class="card">
+      <h1>${esc(t('Dove funziona'))}</h1>
+      <p class="hint">${esc(t('Aziende di trasporto presenti in Transitous, per regione. I treni Trenitalia, con tempo reale, sono disponibili in tutta Italia.'))}</p>
+      <div class="legend">${Object.values(COVER).map((c) => `<span><i style="background:${c.color}"></i>${esc(t(c.label))}</span>`).join('')}</div>
+    </section>
+    <section class="card map-card"><div class="map tall" id="map"></div></section>
+    <div id="cov">${loading()}</div>`;
+  try {
+    const [cov, geo] = await Promise.all([
+      fetch('data/copertura.json', { cache: 'no-cache' }).then((r) => r.json()),
+      fetch('data/regioni.geojson').then((r) => r.json()),
+    ]);
+    const map = makeMap(main.querySelector('#map'));
+    if (map) {
+      const layer = L.geoJSON(geo, {
+        style: (f) => {
+          const r = cov.regioni[f.properties.nome];
+          return { color: '#ffffff', weight: 1, fillColor: COVER[r ? r.stato : 'treni'].color, fillOpacity: 0.75 };
+        },
+        onEachFeature: (f, l) => {
+          const r = cov.regioni[f.properties.nome];
+          l.bindTooltip(`<b>${esc(f.properties.nome)}</b><br>${esc(t(COVER[r ? r.stato : 'treni'].label))}${r && r.aziende.length ? `<br>${esc(r.aziende.map((a) => a.nome).join(', '))}` : ''}`, { sticky: true });
+          l.on('click', () => {
+            const el = document.getElementById(regId(f.properties.nome));
+            el && el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+        },
+      }).addTo(map);
+      map.fitBounds(layer.getBounds());
+    }
+    const regions = Object.entries(cov.regioni).sort((a, b) => a[0].localeCompare(b[0]));
+    main.querySelector('#cov').innerHTML = `
+      <section class="card">
+        <h2>${esc(t('In tutta Italia'))}</h2>
+        ${cov.nazionali.map((a) => `<div>${esc(a.nome)} ${a.rt ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : ''}</div>`).join('')}
+      </section>
+      <section class="card">
+        <h2>${esc(t('Per regione'))}</h2>
+        ${regions.map(([nome, r]) => `<div class="cov-row" id="${regId(nome)}">
+          <div><i class="dot" style="background:${COVER[r.stato].color}"></i><b>${esc(nome)}</b></div>
+          <div class="muted">${r.aziende.length ? r.aziende.map((a) => `${esc(a.nome)}${a.rt ? ' <span class="live">●</span>' : ''}`).join(', ') : esc(t('nessuna azienda locale: solo treni'))}</div>
+        </div>`).join('')}
+        <p class="muted">${esc(t('Aggiornato al {data}. Fonte: elenco dei feed di Transitous.', { data: new Date(cov.aggiornato).toLocaleDateString(locale()) }))}
+          <a href="${esc(cov.fonte)}" target="_blank" rel="noopener">feeds/it.json</a></p>
+        <p class="hint">${esc(t('Manca la tua azienda? Se pubblica i dati in formato GTFS si può proporre a Transitous: ne beneficiano tutte le app.'))}
+          <a href="https://github.com/ifeldr/move-italia/blob/main/docs/FEED-MANCANTI.md" target="_blank" rel="noopener">${esc(t('Elenco dei candidati'))}</a></p>
+      </section>`;
+  } catch (e) {
+    main.querySelector('#cov').innerHTML = `<div class="card">${errorBox(e)}</div>`;
+  }
+}
+
+// ---------------------------------------------------------------- DIAGNOSTICA
+
+function viewDiag() {
+  document.title = `${t('Diagnostica')} – Move Italia`;
+  main.innerHTML = `<section class="card">
+      <h1>${esc(t('Diagnostica'))}</h1>
+      <p class="hint">${esc(t('Controlli rapidi per capire se il problema è del server, della rete o del browser.'))}</p>
+      <table class="diag" id="diag"><tbody></tbody></table>
+      <div class="toolbar">
+        <button class="btn small secondary" id="again">↻ ${esc(t('Ripeti i controlli'))}</button>
+        <button class="btn small secondary" id="copy">${esc(t('Copia risultato'))}</button>
+        <button class="btn small secondary" id="clear">${esc(t('Svuota la cache locale'))}</button>
+      </div>
+    </section>`;
+  const body = main.querySelector('#diag tbody');
+  const rows = [];
+  const row = (k, v, ok) => {
+    rows.push(`${k}: ${v}`);
+    body.insertAdjacentHTML('beforeend', `<tr><th>${esc(k)}</th><td class="${ok === true ? 'ok' : ok === false ? 'ko' : ''}">${ok === true ? '✓ ' : ok === false ? '✗ ' : ''}${esc(v)}</td></tr>`);
+  };
+  const timed = async (fn) => {
+    const t0 = performance.now();
+    try { const r = await fn(); return { ok: true, ms: Math.round(performance.now() - t0), r }; } catch (e) { return { ok: false, ms: Math.round(performance.now() - t0), e }; }
+  };
+
+  const run = async () => {
+    body.innerHTML = '';
+    rows.length = 0;
+    row(t('Ora'), new Date().toISOString());
+    row(t('Connessione'), navigator.onLine ? t('online') : t('offline'), navigator.onLine);
+    const hl = await timed(() => api.health({ signal: signal() }));
+    row(t('Server Transitous'), hl.ok ? t('raggiungibile ({ms} ms)', { ms: hl.ms }) : hl.e.message, hl.ok);
+    const gc = await timed(() => api.geocode('Venezia Santa Lucia', { stopsOnly: true, signal: signal() }));
+    row(t('Ricerca fermate'), gc.ok ? t('{n} risultati in {ms} ms', { n: gc.r.length, ms: gc.ms }) : gc.e.message, gc.ok && gc.r.length > 0);
+    const stop = gc.ok && italyFirst(gc.r)[0];
+    if (stop) {
+      const st = await timed(() => api.stoptimes(stop.id, { n: 5, signal: signal(), force: true }));
+      const items = st.ok ? (st.r.stopTimes || []) : [];
+      row(t('Partenze ({s})', { s: stop.name }), st.ok ? t('{n} partenze, {rt} in tempo reale, {ms} ms', { n: items.length, rt: items.filter((x) => x.realTime).length, ms: st.ms }) : st.e.message, st.ok);
+    }
+    const v = api.knownVersions();
+    row(t('Versioni API in uso'), Object.entries(v).map(([k, x]) => `${k}=${x ? `v${x}` : '?'}`).join(', '));
+    row(t('Richieste in questa sessione'), t('{r} al server, {c} dalla cache, {e} errori', { r: api.diag.requests, c: api.diag.cacheHits, e: api.diag.errors }), api.diag.errors === 0 ? true : null);
+    row(t('Limite richieste'), api.isBackingOff() ? t('in pausa per troppe richieste') : t('nessun blocco'), !api.isBackingOff());
+    for (const [file, label] of [['data/scioperi.json', t('Dati scioperi')], ['data/copertura.json', t('Dati copertura')]]) {
+      try {
+        const d = await fetch(file, { cache: 'no-cache' }).then((r) => r.json());
+        const age = Math.round((Date.now() - new Date(d.aggiornato)) / 3600000);
+        row(label, t('aggiornati {h} ore fa', { h: age }), age < 24 * 8);
+      } catch { row(label, t('non disponibili'), false); }
+    }
+    const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    row(t('App installabile / offline'), sw ? t('service worker attivo') : t('service worker non attivo'), !!sw);
+    row(t('Mappa'), window.L ? `Leaflet ${L.version}` : t('libreria non caricata'), !!window.L);
+    row(t('Lingua'), lang);
+    row('Browser', navigator.userAgent);
+  };
+
+  main.querySelector('#again').addEventListener('click', run);
+  main.querySelector('#copy').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(rows.join('\n')); b.textContent = `✓ ${t('Copiato')}`; } catch { window.prompt(t('Copia il testo:'), rows.join('\n')); }
+  });
+  main.querySelector('#clear').addEventListener('click', () => {
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('apiv:') || k.startsWith('offline')).forEach((k) => localStorage.removeItem(k));
+    } catch { /* ignora */ }
+    run();
+  });
+  run();
+}
+
 // ---------------------------------------------------------------- INFO
 
 function viewInfo() {
-  document.title = 'Info – Move Italia';
-  main.innerHTML = `<section class="card prose">
-    <h1>Informazioni</h1>
-    <p><b>Move Italia</b> è un progetto personale, gratuito e open source per consultare partenze, corse e percorsi
+  document.title = `${t('Info')} – Move Italia`;
+  const it = lang === 'it';
+  main.innerHTML = `<section class="card">
+    <h1>${esc(t('Lingua'))}</h1>
+    <div class="toolbar">
+      <button class="btn small ${it ? '' : 'secondary'}" data-lang="it">Italiano</button>
+      <button class="btn small ${it ? 'secondary' : ''}" data-lang="en">English</button>
+    </div>
+  </section>
+  <section class="card prose">
+    <h1>${esc(t('Informazioni'))}</h1>
+    ${it ? `<p><b>Move Italia</b> è un progetto personale, gratuito e open source per consultare partenze, corse e percorsi
     del trasporto pubblico in Italia. <b>Non è un'app ufficiale</b> di nessuna azienda di trasporto: per informazioni
-    vincolanti fanno fede i canali ufficiali degli operatori.</p>
-    <h2>Da dove vengono i dati</h2>
+    vincolanti fanno fede i canali ufficiali degli operatori.</p>` : `<p><b>Move Italia</b> is a free, open-source personal project to check departures, trips and journeys
+    on public transport in Italy. <b>It is not an official app</b> of any transport company: for binding information
+    always refer to the operators' official channels.</p>`}
+    <h2>${esc(t('Da dove vengono i dati'))}</h2>
     <ul>
-      <li>Orari, tempo reale e calcolo dei percorsi: <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>,
-        servizio comunitario basato su <a href="https://github.com/motis-project/motis" target="_blank" rel="noopener">MOTIS</a>.
-        Elenco delle fonti e licenze: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">transitous.org/sources</a>.</li>
-      <li>Mappe: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributori di OpenStreetMap</a>.</li>
-      <li>Scioperi: <a href="https://www.cgsse.it/calendario-scioperi" target="_blank" rel="noopener">Commissione di Garanzia Scioperi</a>,
-        dati raccolti da <a href="https://github.com/ondata/liberiamoli-tutti" target="_blank" rel="noopener">onData – Liberiamoli tutti</a>.</li>
+      <li>${esc(t('Orari, tempo reale e calcolo dei percorsi:'))} <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>,
+        ${esc(t('servizio comunitario basato su'))} <a href="https://github.com/motis-project/motis" target="_blank" rel="noopener">MOTIS</a>.
+        ${esc(t('Elenco delle fonti e licenze:'))} <a href="https://transitous.org/sources/" target="_blank" rel="noopener">transitous.org/sources</a>.</li>
+      <li>${esc(t('Mappe:'))} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">${esc(t('contributori di OpenStreetMap'))}</a>.</li>
+      <li>${esc(t('Scioperi:'))} <a href="https://www.cgsse.it/calendario-scioperi" target="_blank" rel="noopener">${esc(t('Commissione di Garanzia Scioperi'))}</a>,
+        ${esc(t('dati raccolti da'))} <a href="https://github.com/ondata/liberiamoli-tutti" target="_blank" rel="noopener">onData – Liberiamoli tutti</a>.</li>
+      <li>${esc(t('Confini delle regioni:'))} <a href="https://github.com/openpolis/geojson-italy" target="_blank" rel="noopener">openpolis/geojson-italy</a>.</li>
     </ul>
-    <p>La copertura dipende dai dati che le aziende pubblicano: dove non esiste un feed in tempo reale vengono mostrati
-    gli orari programmati (indicati come «programmato»). Il pallino <span class="live">●</span> indica i dati in tempo reale.</p>
-    <p>Se Transitous ti è utile, valuta una <a href="https://transitous.org/donate/" target="_blank" rel="noopener">donazione</a> al progetto.</p>
-    <h2>Contatti</h2>
-    <p>Segnalazioni e suggerimenti: <a href="https://github.com/ifeldr/move-italia/issues" target="_blank" rel="noopener">github.com/ifeldr/move-italia/issues</a>.<br>
-    Codice sorgente: <a href="https://github.com/ifeldr/move-italia" target="_blank" rel="noopener">github.com/ifeldr/move-italia</a> (licenza MIT).</p>
+    <p>${esc(t('La copertura dipende dai dati che le aziende pubblicano: dove non esiste un feed in tempo reale vengono mostrati gli orari programmati (indicati come «programmato»). Il pallino verde indica i dati in tempo reale.'))}
+      <a href="#/copertura">${esc(t('Vedi la copertura per regione'))}</a>.</p>
+    <p>${esc(t('Se Transitous ti è utile, valuta una'))} <a href="https://transitous.org/donate/" target="_blank" rel="noopener">${esc(t('donazione'))}</a> ${esc(t('al progetto.'))}</p>
+    <h2>${esc(t('Contatti'))}</h2>
+    <p>${esc(t('Segnalazioni e suggerimenti:'))} <a href="https://github.com/ifeldr/move-italia/issues" target="_blank" rel="noopener">github.com/ifeldr/move-italia/issues</a>.<br>
+    ${esc(t('Codice sorgente:'))} <a href="https://github.com/ifeldr/move-italia" target="_blank" rel="noopener">github.com/ifeldr/move-italia</a> (${esc(t('licenza MIT'))}).<br>
+    ${esc(t('Qualcosa non funziona?'))} <a href="#/diagnostica">${esc(t('Apri la diagnostica'))}</a>.</p>
     <h2>Privacy</h2>
-    <p>Nessuna registrazione, nessun tracciamento. Preferiti e ricerche recenti restano solo nel tuo browser.
-    Le ricerche vengono inviate a Transitous per ottenere i risultati; la posizione viene usata solo quando la richiedi.</p>
+    <p>${esc(t('Nessuna registrazione, nessun tracciamento. Preferiti e ricerche recenti restano solo nel tuo browser. Le ricerche vengono inviate a Transitous per ottenere i risultati; la posizione viene usata solo quando la richiedi.'))}</p>
   </section>`;
+  main.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
+    setLang(b.dataset.lang);
+    translateStatic();
+    route();
+  }));
 }
 
 // ---------------------------------------------------------------- router
@@ -643,27 +1106,33 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const params = new URLSearchParams(qs || '');
-  const parts = path.split('/').map(decodeURIComponent);
+  const parts = path.split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const section = parts[0] || '';
 
   document.querySelectorAll('nav.tabs a').forEach((a) => {
     const target = a.getAttribute('href').replace(/^#\/?/, '');
-    const on = target === section || (target === '' && ['fermata', 'corsa'].includes(section));
+    const on = target === section || (target === '' && ['fermata', 'corsa', 'tabellone'].includes(section))
+      || (target === 'info' && ['diagnostica', 'copertura'].includes(section));
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  document.body.classList.toggle('on-map', section === 'mappa');
 
-  if (section === 'fermata' && parts[1]) viewStop(parts.slice(1).join('/'), params);
-  else if (section === 'corsa' && parts[1]) viewTrip(parts.slice(1).join('/'), params);
+  const rest = parts.slice(1).join('/');
+  if (section === 'fermata' && rest) viewStop(rest, params);
+  else if (section === 'tabellone' && rest) viewBoard(rest, params);
+  else if (section === 'corsa' && rest) viewTrip(rest, params);
   else if (section === 'percorso') viewPlan(params);
-  else if (section === 'mappa') viewMap({ main, signal: signal(), addTimer: (t) => view.timers.push(t), makeMap });
+  else if (section === 'mappa') viewMap({ main, signal: signal(), addTimer: (tm) => view.timers.push(tm), makeMap });
   else if (section === 'scioperi') viewStrikes();
+  else if (section === 'copertura') viewCoverage();
+  else if (section === 'diagnostica') viewDiag();
   else if (section === 'info') viewInfo();
   else viewHome();
-  document.body.classList.toggle('on-map', section === 'mappa');
   window.scrollTo(0, 0);
 }
 
+translateStatic();
 window.addEventListener('hashchange', route);
 route();
 

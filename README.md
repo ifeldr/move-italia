@@ -8,14 +8,23 @@ server, niente registrazione, nessun tracciamento.
 
 ## Funzioni
 
-- **Partenze** da qualunque fermata, stazione o approdo: orario, ritardo, binario, corse soppresse.
-  Aggiornamento automatico ogni minuto.
+- **Partenze** da qualunque fermata, stazione o approdo: orario, ritardo, binario, corse soppresse,
+  aggiornamento automatico ogni minuto. Filtro per **linea e direzione** (anche nei preferiti).
+- **Avvisi di servizio** delle aziende (deviazioni, linee sospese) sulle fermate, sulle corse e nei percorsi.
+- **Scioperi collegati alla fermata**: se nei prossimi giorni c'è uno sciopero dell'azienda che passa di lì
+  (o uno sciopero generale), compare un avviso sopra le partenze.
+- **Tabellone a schermo intero** (`#/tabellone/<fermata>`) per monitor e tablet: caratteri grandi,
+  orologio, avvisi a scorrimento, schermo sempre acceso dove il browser lo consente.
 - **Corsa**: tutte le fermate di un bus/treno/battello con orari aggiornati e tracciato sulla mappa.
-- **Percorso** da A a B (fermate, indirizzi, luoghi o posizione attuale), in partenza o in arrivo a un'ora.
+- **Percorso** da A a B con opzioni: cambi massimi, mezzi da usare, cammino massimo, accessibile in carrozzina.
 - **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento:
   pieni se la posizione viene dal tempo reale, tratteggiati se è stimata dall'orario.
-- **Fermate vicine** tramite geolocalizzazione.
+- **Copertura** (`#/copertura`): mappa delle regioni colorata in base ai dati disponibili in Transitous.
 - **Scioperi** nei trasporti dal calendario CGSSE, filtrabili per settore e località.
+- **Condivisione** di fermate, corse e percorsi (menu di sistema, copia link, WhatsApp).
+- **Italiano e inglese** (scelta in *Info*, altrimenti segue la lingua del browser).
+- **Offline parziale**: se la rete cade, vengono mostrate le ultime partenze salvate con l'ora del salvataggio.
+- **Diagnostica** (`#/diagnostica`): stato del server, versioni dell'API, tempi di risposta, età dei dati.
 - **Preferiti** e ricerche recenti salvati nel browser; installabile come app (PWA).
 
 ## Come funziona
@@ -26,10 +35,18 @@ server, niente registrazione, nessun tracciamento.
 | Interfaccia | HTML/CSS/JavaScript senza build, servito da GitHub Pages |
 | Mappe | [Leaflet](https://leafletjs.com) + tile [OpenStreetMap](https://www.openstreetmap.org/copyright) |
 | Scioperi | GitHub Actions (`scripts/scioperi.py`) genera `data/scioperi.json` tre volte al giorno dal CSV di [onData](https://github.com/ondata/liberiamoli-tutti) |
+| Copertura | GitHub Actions (`scripts/copertura.py`) genera `data/copertura.json` ogni lunedì da `feeds/it.json` di Transitous; confini regionali da [openpolis](https://github.com/openpolis/geojson-italy) |
 
 La copertura e la presenza del tempo reale dipendono dai feed che le aziende pubblicano e che
 Transitous importa. Per aggiungere un'azienda mancante il modo giusto è proporre il suo feed
-GTFS / GTFS-RT al [repository di Transitous](https://github.com/public-transport/transitous).
+GTFS / GTFS-RT al [repository di Transitous](https://github.com/public-transport/transitous):
+un elenco di candidati è in [`docs/FEED-MANCANTI.md`](docs/FEED-MANCANTI.md).
+
+### Carico sul server
+
+L'app tiene in memoria le risposte per qualche secondo, unisce le richieste identiche, aggiorna
+solo con la pagina visibile e, se Transitous risponde «troppe richieste» (429), si ferma con
+attese crescenti.
 
 ## Pubblicazione
 
@@ -60,10 +77,16 @@ css/style.css         stile (tema chiaro/scuro automatico)
 js/api.js             client API Transitous (con rilevamento della versione degli endpoint)
 js/app.js             viste e router (#/fermata, #/corsa, #/percorso, #/mappa, #/scioperi, #/info)
 js/map.js             pagina mappa (fermate, linee, mezzi)
+js/scioperi.js        dati scioperi e collegamento con le fermate
+js/i18n.js            traduzioni (js/lang-en.js: inglese)
+data/copertura.json   generato dal workflow «Aggiorna copertura»
+data/regioni.geojson  confini regionali semplificati
+docs/FEED-MANCANTI.md feed italiani candidati per Transitous
 js/ui.js, js/util.js  componenti e funzioni di supporto
 sw.js                 service worker (cache della sola interfaccia)
 data/scioperi.json    generato dal workflow
 scripts/scioperi.py   generatore scioperi
+scripts/copertura.py  generatore copertura
 ```
 
 ## Licenza

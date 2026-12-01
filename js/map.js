@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { esc, h, fmtTime, decodePolyline, store, debounce, getPosition } from './util.js';
 import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
+import { t, tn } from './i18n.js';
 
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
 const ZOOM_STOPS = 15; // fermate visibili da questo zoom
@@ -69,26 +70,26 @@ function vehicleIcon(seg, label) {
 }
 
 export function viewMap({ main, signal, addTimer, makeMap }) {
-  document.title = 'Mappa – Move Italia';
+  document.title = `${t('Mappa')} – Move Italia`;
   const prefs = store.get('mappa-opzioni', { stops: true, lines: true, vehicles: true, onlyRt: false });
   main.innerHTML = `
     <section class="map-page">
       <div class="map full" id="bigmap"></div>
       <details class="map-panel card" ${window.innerWidth > 700 ? 'open' : ''}>
-        <summary>Livelli <span class="map-status muted" id="status"></span></summary>
-        <label><input type="checkbox" id="optStops" ${prefs.stops ? 'checked' : ''}> Fermate</label>
-        <label><input type="checkbox" id="optLines" ${prefs.lines ? 'checked' : ''}> Linee</label>
-        <label><input type="checkbox" id="optVeh" ${prefs.vehicles ? 'checked' : ''}> Mezzi</label>
-        <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> Solo tempo reale</label>
-        <button class="btn small secondary" id="locate" type="button">◎ Vicino a me</button>
+        <summary>${esc(t('Livelli'))} <span class="map-status muted" id="status"></span></summary>
+        <label><input type="checkbox" id="optStops" ${prefs.stops ? 'checked' : ''}> ${esc(t('Fermate'))}</label>
+        <label><input type="checkbox" id="optLines" ${prefs.lines ? 'checked' : ''}> ${esc(t('Linee'))}</label>
+        <label><input type="checkbox" id="optVeh" ${prefs.vehicles ? 'checked' : ''}> ${esc(t('Mezzi'))}</label>
+        <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> ${esc(t('Solo tempo reale'))}</label>
+        <button class="btn small secondary" id="locate" type="button">◎ ${esc(t('Vicino a me'))}</button>
       </details>
-      <div class="map-legend muted"><span class="veh-demo rt">12</span> tempo reale · <span class="veh-demo sched">12</span> posizione stimata dall'orario</div>
+      <div class="map-legend muted"><span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
     </section>`;
 
   const statusEl = main.querySelector('#status');
   const map = makeMap(main.querySelector('#bigmap'));
   if (!map) {
-    main.querySelector('#bigmap').outerHTML = '<div class="msg error">Impossibile caricare la libreria della mappa.</div>';
+    main.querySelector('#bigmap').outerHTML = `<div class="msg error">${esc(t('Impossibile caricare la libreria della mappa.'))}</div>`;
     return;
   }
   const saved = store.get('mappa-vista', null);
@@ -126,7 +127,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   async function loadStops() {
     stopLayer.clearLayers();
     if (!opts().stops) { setStatus('stops', ''); return; }
-    if (map.getZoom() < ZOOM_STOPS) { setStatus('stops', 'Avvicinati per vedere le fermate'); return; }
+    if (map.getZoom() < ZOOM_STOPS) { setStatus('stops', t('Avvicinati per vedere le fermate')); return; }
     const { min, max } = boxOf(map);
     try {
       const stops = await api.stopsInBox(min, max, { signal: freshSignal('stops') });
@@ -145,15 +146,15 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
       }
       setStatus('stops', '');
     } catch (e) {
-      if (!isAbort(e)) setStatus('stops', 'Fermate non disponibili');
+      if (!isAbort(e)) setStatus('stops', t('Fermate non disponibili'));
     }
   }
 
   function stopPopup(id, name) {
     const el = h(`<div class="popup">
       <b>${esc(name)}</b>
-      <div class="popup-deps">Caricamento partenze…</div>
-      <a href="#/fermata/${encodeURIComponent(id)}?n=${encodeURIComponent(name)}">Tutte le partenze ›</a>
+      <div class="popup-deps">${esc(t('Caricamento partenze…'))}</div>
+      <a href="#/fermata/${encodeURIComponent(id)}?n=${encodeURIComponent(name)}">${esc(t('Tutte le partenze'))} ›</a>
     </div>`);
     api.stoptimes(id, { n: 5, signal }).then((res) => {
       const items = res.stopTimes || [];
@@ -161,7 +162,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         <a class="popup-dep" href="#/corsa/${encodeURIComponent(st.tripId)}?da=${encodeURIComponent(st.place.stopId || id)}">
           ${timeCell(st.place, 'departure', { realTime: st.realTime, cancelled: st.cancelled || st.tripCancelled })}
           ${lineBadge(st)} <span>${esc(st.headsign || '')}</span></a>`).join('')
-        : '<span class="muted">Nessuna partenza a breve.</span>';
+        : `<span class="muted">${esc(t('Nessuna partenza a breve.'))}</span>`;
     }).catch((e) => {
       if (!isAbort(e)) el.querySelector('.popup-deps').textContent = e.message;
     });
@@ -191,13 +192,13 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
           line.bindTooltip(`${esc(modes.map(modeLabel).join(', '))}: ${esc(names.slice(0, 12).join(', '))}${names.length > 12 ? '…' : ''}`, { sticky: true });
         }
       }
-      setStatus('lines', res.zoomFiltered ? 'Avvicinati per vedere tutte le linee' : '');
+      setStatus('lines', res.zoomFiltered ? t('Avvicinati per vedere tutte le linee') : '');
     } catch (e) {
       if (isAbort(e)) return;
       if (e.status === 404) {
         linesAvailable = false;
-        setStatus('lines', 'Tracciati delle linee non disponibili sul server');
-      } else setStatus('lines', 'Linee non disponibili');
+        setStatus('lines', t('Tracciati delle linee non disponibili sul server'));
+      } else setStatus('lines', t('Linee non disponibili'));
     }
   }
 
@@ -207,7 +208,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
 
   async function loadTrips() {
     if (!opts().vehicles) { clearVehicles(); setStatus('trips', ''); return; }
-    if (map.getZoom() < ZOOM_TRIPS) { clearVehicles(); setStatus('trips', 'Avvicinati per vedere i mezzi'); return; }
+    if (map.getZoom() < ZOOM_TRIPS) { clearVehicles(); setStatus('trips', t('Avvicinati per vedere i mezzi')); return; }
     const { min, max } = boxOf(map);
     const now = Date.now();
     try {
@@ -219,7 +220,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
       segments = (res || []).map(prepareSegment);
       drawVehicles();
     } catch (e) {
-      if (!isAbort(e)) setStatus('trips', 'Mezzi non disponibili');
+      if (!isAbort(e)) setStatus('trips', t('Mezzi non disponibili'));
     }
   }
 
@@ -249,7 +250,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         const label = trip.displayName || trip.routeShortName || modeLabel(p.seg.mode);
         m = L.marker(pos, { icon: vehicleIcon(p.seg, label), pane: 'vehicles', keyboard: false }).addTo(vehLayer);
         m.bindTooltip(() => `${esc(label)} · ${esc(modeLabel(p.seg.mode))}<br>${esc(p.seg.from.name)} → ${esc(p.seg.to.name)}<br>`
-          + `arrivo ${esc(fmtTime(p.seg.arrival))}${p.seg.realTime ? ' · tempo reale' : ' · stimato'}`);
+          + `${esc(t('arrivo'))} ${esc(fmtTime(p.seg.arrival))} · ${esc(p.seg.realTime ? t('tempo reale') : t('stimato'))}`);
         if (trip.tripId) m.on('click', () => { location.hash = `#/corsa/${encodeURIComponent(trip.tripId)}`; });
         markers.set(id, m);
       } else {
@@ -259,7 +260,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
     for (const [id, m] of markers) {
       if (!alive.has(id)) { m.remove(); markers.delete(id); }
     }
-    setStatus('trips', rt + est ? `${rt + est} mezz${rt + est === 1 ? 'o' : 'i'} (${rt} in tempo reale)` : 'Nessun mezzo in movimento qui');
+    setStatus('trips', rt + est ? tn(rt + est, '1 mezzo ({rt} in tempo reale)', '{n} mezzi ({rt} in tempo reale)', { rt }) : t('Nessun mezzo in movimento qui'));
   }
 
   // ---------------------------------------------------------- eventi
