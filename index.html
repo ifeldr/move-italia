@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Move Italia – orari e partenze</title>
+  <meta name="description" content="Partenze in tempo reale, corse e percorsi del trasporto pubblico in tutta Italia. Gratuito, open source, non ufficiale.">
+  <meta name="theme-color" content="#0b5394">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Move Italia">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"> Move Italia</a>
+    <span class="unofficial">non ufficiale</span>
+  </header>
+
+  <main id="main" tabindex="-1"><noscript><p class="msg error">Per usare Move Italia serve JavaScript.</p></noscript></main>
+
+  <footer class="foot">
+    Dati: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> ·
+    Mappe © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> ·
+    <a href="#/info">Info e contatti</a>
+  </footer>
+
+  <nav class="tabs" aria-label="Sezioni">
+    <a href="#/"><span>⏱</span>Partenze</a>
+    <a href="#/percorso"><span>⇄</span>Percorso</a>
+    <a href="#/scioperi"><span>⚠</span>Scioperi</a>
+    <a href="#/info"><span>ⓘ</span>Info</a>
+  </nav>
+</body>
+</html>

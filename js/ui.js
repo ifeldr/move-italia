@@ -1,0 +1,85 @@
+import { esc, fmtTime, delayMin } from './util.js';
+
+const MODE_LABEL = {
+  BUS: 'Bus', TROLLEYBUS: 'Filobus', COACH: 'Pullman', TRAM: 'Tram', SUBWAY: 'Metro', METRO: 'Metro',
+  FERRY: 'Battello', RAIL: 'Treno', REGIONAL_RAIL: 'Treno reg.', REGIONAL_FAST_RAIL: 'Treno reg.',
+  SUBURBAN: 'Treno sub.', HIGHSPEED_RAIL: 'Alta vel.', LONG_DISTANCE: 'Treno IC', NIGHT_RAIL: 'Treno notte',
+  FUNICULAR: 'Funicolare', AERIAL_LIFT: 'Funivia', AREAL_LIFT: 'Funivia', CABLE_CAR: 'Funivia',
+  AIRPLANE: 'Aereo', WALK: 'A piedi', BIKE: 'Bici', RENTAL: 'Noleggio', CAR: 'Auto', FLEX: 'A chiamata',
+  ODM: 'A chiamata', TRANSIT: 'Mezzo', OTHER: 'Mezzo',
+};
+
+const MODE_COLOR = {
+  BUS: '#1565c0', COACH: '#455a64', TRAM: '#c62828', SUBWAY: '#6a1b9a', METRO: '#6a1b9a', FERRY: '#00838f',
+  RAIL: '#2e7d32', REGIONAL_RAIL: '#2e7d32', REGIONAL_FAST_RAIL: '#2e7d32', SUBURBAN: '#558b2f',
+  HIGHSPEED_RAIL: '#b71c1c', LONG_DISTANCE: '#37474f', NIGHT_RAIL: '#283593', WALK: '#757575',
+};
+
+export function modeLabel(mode) {
+  return MODE_LABEL[mode] || 'Mezzo';
+}
+
+export function isTransit(mode) {
+  return !['WALK', 'BIKE', 'CAR', 'RENTAL', 'CAR_PARKING', 'CAR_DROPOFF'].includes(mode);
+}
+
+function hex(c) {
+  if (!c) return null;
+  const v = c.replace('#', '');
+  return /^[0-9a-fA-F]{6}$/.test(v) ? `#${v}` : null;
+}
+
+export function lineColors(x) {
+  const bg = hex(x.routeColor) || MODE_COLOR[x.mode] || '#424242';
+  let fg = hex(x.routeTextColor);
+  if (!fg || fg.toLowerCase() === bg.toLowerCase()) {
+    const n = parseInt(bg.slice(1), 16);
+    const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    fg = lum > 0.6 ? '#000000' : '#ffffff';
+  }
+  return { bg, fg };
+}
+
+export function lineName(x) {
+  return x.routeShortName || x.displayName || x.tripShortName || modeLabel(x.mode);
+}
+
+export function lineBadge(x) {
+  const { bg, fg } = lineColors(x);
+  return `<span class="badge" style="background:${bg};color:${fg}" title="${esc(modeLabel(x.mode))}">${esc(lineName(x))}</span>`;
+}
+
+/** Orario con eventuale ritardo. kind = 'departure' | 'arrival'. */
+export function timeCell(place, kind, { realTime, cancelled } = {}) {
+  const actual = place[kind] || place[kind === 'departure' ? 'arrival' : 'departure'];
+  const sched = place[`scheduled${kind[0].toUpperCase()}${kind.slice(1)}`]
+    || place[kind === 'departure' ? 'scheduledArrival' : 'scheduledDeparture'];
+  const tz = place.tz;
+  if (cancelled || place.cancelled) {
+    return `<span class="time cancelled">${esc(fmtTime(sched || actual, tz))}</span><span class="tag bad">Soppressa</span>`;
+  }
+  const d = delayMin(actual, sched);
+  let tag = '';
+  if (realTime) {
+    if (d === null || d === 0) tag = '<span class="tag ok">in orario</span>';
+    else if (d > 0) tag = `<span class="tag ${d >= 5 ? 'bad' : 'warn'}">+${d}′</span>`;
+    else tag = `<span class="tag ok">${d}′</span>`;
+  }
+  const old = realTime && d ? `<s class="sched">${esc(fmtTime(sched, tz))}</s>` : '';
+  return `<span class="time${realTime ? ' rt' : ''}">${esc(fmtTime(actual || sched, tz))}</span>${old}${tag}`;
+}
+
+export function trackOf(place) {
+  const t = place.track || place.scheduledTrack;
+  if (!t) return '';
+  const changed = place.track && place.scheduledTrack && place.track !== place.scheduledTrack;
+  return `<span class="track${changed ? ' changed' : ''}">Bin. ${esc(t)}</span>`;
+}
+
+export function errorBox(e) {
+  return `<div class="msg error">${esc(e.message || String(e))}</div>`;
+}
+
+export function loading(text = 'Caricamento…') {
+  return `<div class="msg loading"><span class="spinner"></span>${esc(text)}</div>`;
+}

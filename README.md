@@ -1,0 +1,68 @@
+# Move Italia
+
+Partenze in tempo reale, dettaglio delle corse, calcolo percorsi e scioperi del trasporto
+pubblico **in tutta Italia**. È una web app statica pubblicata con GitHub Pages: niente
+server, niente registrazione, nessun tracciamento.
+
+> Progetto personale e **non ufficiale**: non è collegato a nessuna azienda di trasporto.
+
+## Funzioni
+
+- **Partenze** da qualunque fermata, stazione o approdo: orario, ritardo, binario, corse soppresse.
+  Aggiornamento automatico ogni minuto.
+- **Corsa**: tutte le fermate di un bus/treno/battello con orari aggiornati e tracciato sulla mappa.
+- **Percorso** da A a B (fermate, indirizzi, luoghi o posizione attuale), in partenza o in arrivo a un'ora.
+- **Fermate vicine** tramite geolocalizzazione.
+- **Scioperi** nei trasporti dal calendario CGSSE, filtrabili per settore e località.
+- **Preferiti** e ricerche recenti salvati nel browser; installabile come app (PWA).
+
+## Come funziona
+
+| Parte | Dove |
+|---|---|
+| Orari, tempo reale, percorsi | API pubblica di [Transitous](https://transitous.org) (MOTIS 2), chiamata direttamente dal browser |
+| Interfaccia | HTML/CSS/JavaScript senza build, servito da GitHub Pages |
+| Mappe | [Leaflet](https://leafletjs.com) + tile [OpenStreetMap](https://www.openstreetmap.org/copyright) |
+| Scioperi | GitHub Actions (`scripts/scioperi.py`) genera `data/scioperi.json` tre volte al giorno dal CSV di [onData](https://github.com/ondata/liberiamoli-tutti) |
+
+La copertura e la presenza del tempo reale dipendono dai feed che le aziende pubblicano e che
+Transitous importa. Per aggiungere un'azienda mancante il modo giusto è proporre il suo feed
+GTFS / GTFS-RT al [repository di Transitous](https://github.com/public-transport/transitous).
+
+## Pubblicazione
+
+1. *Settings → Pages → Build and deployment*: **Deploy from a branch**, branch `main`, cartella `/ (root)`.
+2. *Settings → Actions → General → Workflow permissions*: **Read and write permissions**
+   (serve al workflow degli scioperi per salvare il JSON).
+3. Il sito sarà su `https://ifeldr.github.io/move-italia/`.
+
+Prova in locale:
+
+```sh
+python3 -m http.server 8000
+# poi apri http://localhost:8000
+```
+
+## Condizioni d'uso di Transitous
+
+L'API è gratuita per progetti **open source e non commerciali** con un uso moderato delle risorse,
+è offerta "best effort" e richiede l'attribuzione visibile delle fonti (link in fondo a ogni pagina).
+Se l'uso cresce (più di ~720 calcoli di percorso al giorno) va concordato con il team di Transitous.
+Dettagli: <https://transitous.org/api/>.
+
+## Struttura
+
+```
+index.html            pagina unica
+css/style.css         stile (tema chiaro/scuro automatico)
+js/api.js             client API Transitous (con rilevamento della versione degli endpoint)
+js/app.js             viste e router (#/fermata, #/corsa, #/percorso, #/scioperi, #/info)
+js/ui.js, js/util.js  componenti e funzioni di supporto
+sw.js                 service worker (cache della sola interfaccia)
+data/scioperi.json    generato dal workflow
+scripts/scioperi.py   generatore scioperi
+```
+
+## Licenza
+
+Codice: MIT. I dati appartengono ai rispettivi titolari (vedi la pagina *Info* dell'app).

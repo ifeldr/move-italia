@@ -1,0 +1,39 @@
+name: Aggiorna scioperi
+
+on:
+  schedule:
+    - cron: "23 4,10,16 * * *"   # tre volte al giorno (orario UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scioperi
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Genera data/scioperi.json
+        run: python scripts/scioperi.py
+
+      - name: Commit se ci sono scioperi nuovi o modificati
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # ignora il solo cambio del campo "aggiornato"
+          if git diff --quiet -I '"aggiornato"' -- data/scioperi.json; then
+            echo "Nessuna modifica"
+          else
+            git add data/scioperi.json
+            git commit -m "Aggiorna scioperi $(date -u +%F)"
+            git push
+          fi
