@@ -366,3 +366,11 @@ body.board-mode main { max-width: none; padding: 0; }
 .leg-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; font-size: .85rem; }
 .leg-links .small-link { margin-left: 0; }
 .itin-actions { margin-top: 8px; }
+
+/* mezzi: fonte della posizione */
+.veh.gps span { box-shadow: 0 0 0 3px rgba(46, 125, 50, .55), 0 1px 3px rgba(0,0,0,.35); }
+.veh.rt span { border-style: solid; }
+.veh-demo.gps { box-shadow: 0 0 0 3px rgba(46, 125, 50, .55); }
+.veh-pill.gps { border: 1.5px solid #1b5e20; background: #1b5e20; color: #fff; box-shadow: 0 0 0 2px rgba(46,125,50,.35); }
+.veh-pill.sched { border: 1.5px dashed var(--muted); color: var(--muted); background: transparent; }
+.legend-inline { font-size: .8rem; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

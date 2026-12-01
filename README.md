@@ -22,8 +22,15 @@ server, niente registrazione, nessun tracciamento.
 - **Percorso** da A a B con opzioni: cambi massimi, mezzi da usare, cammino massimo, accessibile in carrozzina.
   Dove le aziende li pubblicano: **tariffa** e link per **comprare il biglietto**. Ogni soluzione si può
   **aggiungere al calendario** (file `.ics` con promemoria 15 minuti prima).
-- **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento:
-  pieni se la posizione viene dal tempo reale, tratteggiati se è stimata dall'orario.
+- **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento.
+  La posizione di ogni mezzo viene dalla fonte migliore disponibile:
+  1. **GPS dell'azienda** (alone verde) – feed GTFS-RT VehiclePositions tramite il [proxy](proxy/README.md) facoltativo
+     (ACTV bus e battelli, GTT, Roma, TEP Parma, Autolinee Toscane); la posizione viene agganciata al percorso;
+  2. **tempo reale di Transitous** (bordo pieno) – orari aggiornati con il ritardo, posizione calcolata lungo il percorso;
+  3. **orario programmato** (tratteggiato, semitrasparente).
+
+  La stima tiene conto delle soste in fermata e di accelerazione/frenata, corregge l'orologio del dispositivo
+  se è sfasato e sposta i marker in modo graduale.
 - **Copertura** (`#/copertura`): mappa delle regioni colorata in base ai dati disponibili in Transitous.
 - **Scioperi** nei trasporti dal calendario CGSSE, filtrabili per settore e località.
 - **Condivisione** di fermate, corse e percorsi (menu di sistema, copia link, WhatsApp).
@@ -58,7 +65,7 @@ attese crescenti.
 
 | Workflow | Quando | Cosa fa |
 |---|---|---|
-| **Test** | a ogni push e pull request | sintassi JS, traduzioni complete, test dell'interfaccia in Chromium con API simulata (`tests/test_app.py`) |
+| **Test** | a ogni push e pull request | sintassi JS, traduzioni complete, stima dei mezzi e proxy GPS (`tests/*.mjs`), test dell'interfaccia in Chromium con API simulata (`tests/test_app.py`) |
 | **Controllo API Transitous** | ogni giorno | poche chiamate reali all'API (`scripts/controllo_api.py`); se qualcosa non va apre una issue con etichetta `controllo-api`, che si chiude da sola quando torna tutto a posto |
 | **Aggiorna scioperi** | tre volte al giorno | `data/scioperi.json` |
 | **Aggiorna copertura** | ogni lunedì | `data/copertura.json` |
@@ -101,6 +108,9 @@ js/api.js             client API Transitous (con rilevamento della versione degl
 js/app.js             viste e router (#/fermata, #/corsa, #/percorso, #/mappa, #/scioperi, #/info)
 js/map.js             pagina mappa (fermate, linee, mezzi)
 js/scioperi.js        dati scioperi e collegamento con le fermate
+js/vehicles.js        posizione dei mezzi: stima, GPS, animazione
+js/config.js          configurazione (indirizzo del proxy GPS)
+proxy/                proxy GPS (Cloudflare Worker o Node/Docker)
 js/i18n.js            traduzioni (js/lang-en.js: inglese)
 data/copertura.json   generato dal workflow «Aggiorna copertura»
 data/regioni.geojson  confini regionali semplificati

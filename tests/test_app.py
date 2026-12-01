@@ -202,7 +202,7 @@ def main():
         pg.wait_for_selector("#lineStops li")
         pg.wait_for_timeout(800)
         check("fermate della linea", pg.locator("#lineStops li").count() == 4)
-        check("mezzo sulla linea", pg.locator(".veh-pill.rt").count() == 1, pg.inner_text("#lineCount"))
+        check("mezzo sulla linea", pg.locator("#lineStops .veh-pill.rt").count() == 1, pg.inner_text("#lineCount"))
 
         print("Percorso")
         pg.goto(BASE + "#/percorso")
@@ -255,6 +255,25 @@ def main():
         pg.goto(BASE + "#/fermata/it_1?n=Mestre%20Centro")
         pg.wait_for_selector(".dep")
         check("fermata in inglese", "Refresh" in pg.inner_text("main"))
+
+        print("Mezzi con GPS (proxy simulato)")
+        ctx.route("**/js/config.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
+                                                          body="export const VEHICLE_PROXY = 'https://proxy.test';"))
+        now_s = NOW.timestamp()
+        gps_body = {"generated": 0, "sources": [{"id": "actv-bus", "name": "ACTV bus", "ok": True, "count": 2}],
+                    "vehicles": [{"src": "actv-bus", "tripId": "t-2-5", "lat": 45.466, "lon": 12.245, "ts": now_s - 5, "label": "2"},
+                                 {"src": "actv-bus", "tripId": "sconosciuta", "vehicleId": "v7", "lat": 45.47, "lon": 12.25, "ts": now_s - 5, "label": "7"}]}
+        ctx.route("https://proxy.test/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(gps_body)))
+        pg2 = ctx.new_page()
+        pg2.on("pageerror", lambda e: errors.append(str(e)))
+        pg2.goto(BASE + "#/linea/t-2-5")
+        pg2.wait_for_selector("#lineStops .veh-pill.gps", timeout=10000)
+        check("mezzo con GPS sulla linea", pg2.locator("#lineStops .veh-pill.gps").count() == 1, pg2.inner_text("#lineCount"))
+        check("conteggio GPS", "GPS" in pg2.inner_text("#lineCount"))
+        pg2.evaluate("localStorage.setItem('mappa-vista', JSON.stringify({center:[45.465,12.25], zoom:14}))")
+        pg2.goto(BASE + "#/mappa")
+        pg2.wait_for_selector(".leaflet-marker-icon.veh.gps", timeout=10000)
+        check("mezzi GPS sulla mappa", pg2.locator(".leaflet-marker-icon.veh.gps").count() == 2)
 
         browser.close()
     srv.shutdown()

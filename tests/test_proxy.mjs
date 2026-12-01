@@ -1,0 +1,81 @@
+// Test del proxy GPS: decodifica protobuf e risposta /vehicles con feed simulati.
+// Uso: node tests/test_proxy.mjs
+import assert from 'node:assert/strict';
+import { decodeVehiclePositions, handle, FEEDS } from '../proxy/worker.js';
+
+// --- piccolo codificatore protobuf, solo per il test
+const varint = (n) => { const out = []; while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128); } out.push(n); return out; };
+const key = (f, w) => varint(f * 8 + w);
+const bytesField = (f, arr) => [...key(f, 2), ...varint(arr.length), ...arr];
+const strField = (f, s) => bytesField(f, [...new TextEncoder().encode(s)]);
+const floatField = (f, x) => { const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, x, true); return [...key(f, 5), ...b]; };
+const varField = (f, n) => [...key(f, 0), ...varint(n)];
+
+function vehicleEntity(id, tripId, lat, lon, ts, label) {
+  const trip = [...strField(1, tripId), ...strField(5, 'R2')];
+  const pos = [...floatField(1, lat), ...floatField(2, lon), ...floatField(3, 90)];
+  const veh = [...strField(1, `bus-${id}`), ...strField(2, label)];
+  const vp = [...bytesField(1, trip), ...bytesField(2, pos), ...varField(5, ts), ...bytesField(8, veh), ...strField(7, 'S1')];
+  return [...strField(1, id), ...bytesField(4, vp)];
+}
+
+const nowS = Math.floor(Date.now() / 1000);
+const header = [...strField(1, '2.0'), ...varField(3, nowS)];
+const feed = new Uint8Array([
+  ...bytesField(1, header),
+  ...bytesField(2, vehicleEntity('1', 'TRIP_A', 45.4801, 12.2302, nowS - 10, '2')),
+  ...bytesField(2, vehicleEntity('2', 'TRIP_B', 45.10, 12.90, nowS - 10, '7')), // fuori dal rettangolo
+  ...bytesField(2, vehicleEntity('3', 'TRIP_C', 45.481, 12.231, nowS - 3600, '9')), // troppo vecchio
+  ...bytesField(2, [...strField(1, '4'), ...bytesField(3, [1, 2, 3])]), // trip update: ignorato
+]);
+
+// 1. decodifica
+const d = decodeVehiclePositions(feed);
+assert.equal(d.headerTs, nowS);
+assert.equal(d.vehicles.length, 3);
+const a = d.vehicles[0];
+assert.equal(a.tripId, 'TRIP_A');
+assert.equal(a.routeId, 'R2');
+assert.equal(a.label, '2');
+assert.equal(a.vehicleId, 'bus-1');
+assert.ok(Math.abs(a.lat - 45.4801) < 1e-4 && Math.abs(a.lon - 12.2302) < 1e-4);
+assert.equal(a.bearing, 90);
+console.log('ok decodifica');
+
+// 2. /vehicles con fetch simulato
+let calls = 0;
+globalThis.fetch = async (url) => {
+  calls++;
+  if (String(url).includes('actv.it/aut')) return new Response(feed, { status: 200 });
+  return new Response('errore', { status: 503 });
+};
+const req = (path, origin = 'https://ifeldr.github.io') => new Request(`https://proxy.test${path}`, { headers: { Origin: origin } });
+
+let res = await handle(req('/vehicles?bbox=45.45,12.20,45.50,12.26'));
+assert.equal(res.status, 200);
+assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://ifeldr.github.io');
+let body = await res.json();
+assert.deepEqual(body.vehicles.map((v) => v.tripId), ['TRIP_A']);
+assert.equal(body.vehicles[0].src, 'actv-bus');
+const actv = body.sources.find((s) => s.id === 'actv-bus');
+assert.ok(actv.ok && actv.count === 1);
+const nav = body.sources.find((s) => s.id === 'actv-nav');
+assert.ok(nav && !nav.ok, 'un feed in errore non blocca gli altri');
+assert.ok(!body.sources.some((s) => s.id === 'gtt'), 'feed fuori zona non scaricati');
+console.log('ok /vehicles');
+
+// 3. cache: una seconda richiesta non riscarica
+const before = calls;
+await (await handle(req('/vehicles?bbox=45.45,12.20,45.50,12.26'))).json();
+assert.equal(calls - before, 0, 'entro 10 secondi i feed (anche quelli in errore) non vengono riscaricati');
+console.log('ok cache');
+
+// 4. validazione e limiti
+assert.equal((await handle(req('/vehicles?bbox=1,2'))).status, 400);
+body = await (await handle(req('/vehicles?bbox=36,6,47,19'))).json();
+assert.equal(body.vehicles.length, 0);
+assert.equal((await handle(req('/health'))).status, 200);
+assert.equal((await handle(new Request('https://proxy.test/vehicles', { method: 'OPTIONS' }))).status, 204);
+assert.equal(FEEDS.length >= 5, true);
+console.log('ok limiti');
+console.log('Tutti i test del proxy superati');

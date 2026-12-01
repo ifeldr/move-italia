@@ -7,7 +7,10 @@ import {
   modeLabel, isTransit, lineColors, lineBadge, lineName, timeCell, trackOf, errorBox, loading,
   collectAlerts, alertsBox, offlineNote,
 } from './ui.js';
-import { viewMap, prepareSegment, positionAt, vehicleIcon } from './map.js';
+import { viewMap } from './map.js';
+import {
+  buildTrips, fuse, fetchGps, gpsEnabled, gpsStatus, VehicleLayer, syncClock, now as clock,
+} from './vehicles.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 
@@ -775,80 +778,64 @@ function viewLine(tripId) {
   const box = main.querySelector('#lineBox');
   let map = null;
   let vehLayer = null;
-  let segs = [];
+  let trips = new Map();
+  let gps = [];
   let leg = null;
   let stops = [];
-  const markers = new Map();
+  let bbox = null;
 
   const sameLine = (seg) => (seg.trips || []).some((tr) => (tr.displayName || tr.routeShortName) === lineName(leg))
     && (!seg.routeColor || !leg.routeColor || seg.routeColor.toLowerCase() === leg.routeColor.toLowerCase());
 
-  const idxByName = () => {
-    const m = new Map();
-    stops.forEach((s, i) => { if (!m.has(s.name)) m.set(s.name, i); });
-    return m;
-  };
+  const current = () => fuse(trips, gps, clock()).filter((v) => v.tripId);
 
-  const drawList = () => {
-    const pos = idxByName();
-    const now = Date.now();
-    // per ogni fermata: mezzi che stanno partendo da lì (nella stessa direzione o in quella opposta)
+  const drawList = (list) => {
+    const pos = new Map();
+    stops.forEach((s, i) => { if (!pos.has(s.name)) pos.set(s.name, i); });
     const at = stops.map(() => []);
-    for (const p of segs) {
-      if (now < p.t0 || now > p.t1) continue;
-      const a = pos.get(p.seg.from.name);
-      const b = pos.get(p.seg.to.name);
-      if (a === undefined || b === undefined) continue;
-      at[a].push({ rt: p.seg.realTime, down: b > a });
+    for (const v of list) {
+      const e = v.est;
+      if (!e || !e.seg) continue;
+      const seg = e.seg.seg;
+      const a = pos.get(e.moving ? seg.from.name : e.stopName);
+      const b = pos.get(seg.to.name);
+      if (a === undefined) continue;
+      at[a].push({ source: v.source, down: b === undefined ? true : b > a, moving: e.moving });
     }
-    const tripsNow = at.flat();
     box.querySelector('#lineStops').innerHTML = stops.map((s, i) => `<li>
         <a class="tl-name" href="${stopHref({ id: s.parentId || s.stopId || '', name: s.name })}">${esc(s.name)}</a>
-        <span class="veh-list">${at[i].map((v) => `<span class="veh-pill${v.rt ? ' rt' : ''}" title="${esc(v.rt ? t('tempo reale') : t('stimato'))}">${v.down ? '↓' : '↑'}</span>`).join('')}</span>
+        <span class="veh-list">${at[i].map((v) => `<span class="veh-pill ${v.source}" title="${esc(v.source === 'gps' ? t('posizione GPS') : v.source === 'rt' ? t('tempo reale') : t('stimato'))}${v.moving ? '' : ` · ${esc(t('in fermata'))}`}">${v.moving ? (v.down ? '↓' : '↑') : '■'}</span>`).join('')}</span>
       </li>`).join('');
-    box.querySelector('#lineCount').textContent = tripsNow.length
-      ? tn(tripsNow.length, '1 mezzo in viaggio ({rt} in tempo reale)', '{n} mezzi in viaggio ({rt} in tempo reale)', { rt: tripsNow.filter((v) => v.rt).length })
+    const c = { gps: 0, rt: 0, sched: 0 };
+    list.forEach((v) => { c[v.source]++; });
+    box.querySelector('#lineCount').textContent = list.length
+      ? `${tn(list.length, '1 mezzo in viaggio', '{n} mezzi in viaggio')}: ${[c.gps ? `${c.gps} GPS` : '', c.rt ? `${c.rt} ${t('tempo reale')}` : '', c.sched ? `${c.sched} ${t('stimati')}` : ''].filter(Boolean).join(', ')}`
       : t('Nessun mezzo in viaggio in questo momento');
   };
 
-  const drawVehicles = () => {
-    if (!vehLayer) return;
-    const now = Date.now();
-    const alive = new Set();
-    for (const p of segs) {
-      const pt = positionAt(p, now);
-      if (!pt) continue;
-      const tr = (p.seg.trips && p.seg.trips[0]) || {};
-      const id = tr.tripId || `${p.t0}`;
-      alive.add(id);
-      let m = markers.get(id);
-      if (!m) {
-        m = L.marker(pt, { icon: vehicleIcon(p.seg, lineName(leg)), keyboard: false }).addTo(vehLayer);
-        m.bindTooltip(() => `${esc(p.seg.from.name)} → ${esc(p.seg.to.name)} · ${esc(p.seg.realTime ? t('tempo reale') : t('stimato'))}`);
-        if (tr.tripId) m.on('click', () => { location.hash = `#/corsa/${encodeURIComponent(tr.tripId)}`; });
-        markers.set(id, m);
-      } else m.setLatLng(pt);
-    }
-    for (const [id, m] of markers) if (!alive.has(id)) { m.remove(); markers.delete(id); }
+  const tick = () => {
+    if (!leg) return;
+    const list = current();
+    if (vehLayer) vehLayer.update(list);
+    drawList(list);
   };
 
   const loadVehicles = async () => {
     if (!leg) return;
-    const pts = legPoints(leg);
-    const lats = pts.map((p) => p[0]); const lons = pts.map((p) => p[1]);
-    const pad = 0.01;
-    const now = Date.now();
+    const tNow = clock();
     try {
-      const res = await api.tripsInBox(
-        `${Math.min(...lats) - pad},${Math.min(...lons) - pad}`, `${Math.max(...lats) + pad},${Math.max(...lons) + pad}`, 14,
-        new Date(now - 30000).toISOString(), new Date(now + 120000).toISOString(), { signal: signal() },
-      );
-      segs = (res || []).filter(sameLine).map(prepareSegment);
-      drawList();
-      drawVehicles();
+      const res = await api.tripsInBox(`${bbox[0]},${bbox[1]}`, `${bbox[2]},${bbox[3]}`, 14,
+        new Date(tNow - 4 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(), { signal: signal() });
+      trips = buildTrips((res || []).filter(sameLine));
+      tick();
     } catch (e) {
       if (!isAbort(e)) box.querySelector('#lineCount').textContent = e.message;
     }
+  };
+
+  const loadGps = async () => {
+    if (!gpsEnabled() || !bbox) return;
+    try { gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal()); tick(); } catch { /* ignora */ }
   };
 
   const init = async () => {
@@ -856,31 +843,43 @@ function viewLine(tripId) {
       const it = await api.trip(tripId, { signal: signal() });
       leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
       stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+      const pts = legPoints(leg);
+      const lats = pts.map((p) => p[0]); const lons = pts.map((p) => p[1]);
+      bbox = [Math.min(...lats) - 0.01, Math.min(...lons) - 0.01, Math.max(...lats) + 0.01, Math.max(...lons) + 0.01];
       const dest = leg.headsign || leg.to.name;
       document.title = `${t('Linea')} ${lineName(leg)} – Move Italia`;
       box.innerHTML = `<div class="head"><h1>${lineBadge(leg)} <span>${esc(leg.routeLongName || `${leg.from.name} – ${dest}`)}</span></h1></div>
         <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode)].filter(Boolean).join(' · '))}</p>
         <p><b id="lineCount">${esc(t('Caricamento…'))}</b></p>
-        <p class="hint">${esc(t('Fermate nella direzione verso {d}. ↓ = mezzo in questa direzione, ↑ = direzione opposta; verde = posizione in tempo reale.', { d: dest }))}</p>
+        <p class="hint">${esc(t('Fermate nella direzione verso {d}. ↓ ↑ = mezzo in viaggio in questa direzione o in quella opposta, ■ = fermo in fermata.', { d: dest }))}</p>
+        <p class="legend-inline">${gpsEnabled() ? '<span class="veh-pill gps">↓</span> GPS ' : ''}<span class="veh-pill rt">↓</span> ${esc(t('tempo reale'))} <span class="veh-pill sched">↓</span> ${esc(t('stimato'))}</p>
         <ol class="timeline line-stops" id="lineStops"></ol>`;
-      drawList();
+      drawList([]);
       map = makeMap(main.querySelector('#map'));
       if (map) {
         const { bg } = lineColors(leg);
-        const line = L.polyline(legPoints(leg), { color: bg, weight: 5, opacity: 0.8 }).addTo(map);
+        const line = L.polyline(pts, { color: bg, weight: 5, opacity: 0.8 }).addTo(map);
         stops.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 4, color: bg, fillColor: '#fff', fillOpacity: 1 }).addTo(map).bindTooltip(s.name));
         map.fitBounds(line.getBounds(), { padding: [20, 20] });
         map.createPane('vehicles').style.zIndex = 650;
-        vehLayer = L.layerGroup().addTo(map);
+        vehLayer = new VehicleLayer(map, {
+          pane: 'vehicles',
+          tooltip: (v) => `${esc(v.label)} · ${esc(v.source === 'gps' ? t('posizione GPS') : v.source === 'rt' ? t('tempo reale') : t('stimato'))}`,
+          onClick: (v) => { if (v.tripId) location.hash = `#/corsa/${encodeURIComponent(v.tripId)}`; },
+        });
+        view.cleanup.push(() => vehLayer.destroy());
       }
+      await syncClock();
       loadVehicles();
+      loadGps();
     } catch (e) {
       if (!isAbort(e)) box.innerHTML = errorBox(e);
     }
   };
   init();
-  view.timers.push(setInterval(() => { if (document.visibilityState === 'visible') drawVehicles(); }, 1000));
+  view.timers.push(setInterval(() => { if (document.visibilityState === 'visible') tick(); }, 1000));
   every(30000, loadVehicles);
+  if (gpsEnabled()) every(15000, loadGps);
 }
 
 // ---------------------------------------------------------------- PERCORSO
@@ -1354,6 +1353,16 @@ function viewDiag() {
     const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
     row(t('App installabile / offline'), sw ? t('service worker attivo') : t('service worker non attivo'), !!sw);
     row(t('Mappa'), window.L ? `Leaflet ${L.version}` : t('libreria non caricata'), !!window.L);
+    const skew = await syncClock();
+    row(t('Orologio del dispositivo'), Math.abs(skew) < 5000 ? t('corretto') : t('sfasato di {s} secondi (corretto in automatico sulla mappa)', { s: Math.round(skew / 1000) }), Math.abs(skew) < 5000 ? true : null);
+    if (gpsEnabled()) {
+      const gp = await timed(() => fetchGps([45.40, 12.15, 45.55, 12.40], signal()));
+      const st = gpsStatus;
+      row(t('Proxy GPS'), st.error ? st.error : t('{n} mezzi con GPS a Venezia/Mestre, {ms} ms', { n: gp.ok ? gp.r.length : 0, ms: gp.ms }), !st.error);
+      if (st.sources.length) row(t('Fonti GPS'), st.sources.map((x) => `${x.name}: ${x.ok ? `${x.count}` : `✗ ${x.error || ''}`}`).join(' · '), st.sources.every((x) => x.ok) ? true : null);
+    } else {
+      row(t('Proxy GPS'), t('non configurato (solo posizioni stimate)'));
+    }
     row(t('Lingua'), lang);
     row('Browser', navigator.userAgent);
   };

@@ -29,6 +29,14 @@ jobs:
       - name: Traduzioni inglesi complete
         run: node tests/check_i18n.mjs
 
+      - name: Stima posizione mezzi e unione con il GPS
+        run: node tests/test_vehicles.mjs
+
+      - name: Proxy GPS
+        run: |
+          node --check proxy/worker.js
+          node tests/test_proxy.mjs
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

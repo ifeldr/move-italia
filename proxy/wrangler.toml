@@ -1,0 +1,10 @@
+# Cloudflare Worker del proxy GPS. Pubblicazione:  cd proxy && npx wrangler deploy
+name = "move-italia-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Siti autorizzati a usare il proxy (separati da virgola)
+ALLOWED_ORIGINS = "https://ifeldr.github.io,http://localhost:8000"
+# Feed da disattivare, es. "toscana,roma"
+DISABLED_FEEDS = ""

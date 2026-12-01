@@ -3,14 +3,17 @@ import * as api from './api.js';
 import { esc, h, fmtTime, decodePolyline, store, debounce, getPosition } from './util.js';
 import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
 import { t, tn } from './i18n.js';
+import {
+  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock,
+} from './vehicles.js';
 
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
 const ZOOM_STOPS = 15; // fermate visibili da questo zoom
 const ZOOM_LINES = 12; // linee
 const ZOOM_TRIPS = 12; // mezzi
-const TRIPS_REFRESH_MS = 45000;
-const TRIPS_WINDOW_MS = 2 * 60000;
-const ANIM_MS = 1000;
+const TRIPS_REFRESH_MS = 30000; // orari aggiornati da Transitous
+const GPS_REFRESH_MS = 15000; // posizioni GPS dal proxy
+const TICK_MS = 1000; // ricalcolo delle posizioni
 
 function boxOf(map) {
   const b = map.getBounds();
@@ -21,52 +24,6 @@ function hex(c) {
   if (!c) return null;
   const v = String(c).replace('#', '');
   return /^[0-9a-fA-F]{6}$/.test(v) ? `#${v}` : null;
-}
-
-/** Prepara un segmento: punti della polyline e distanze cumulative. */
-export function prepareSegment(seg) {
-  const pts = decodePolyline(seg.polyline || '', 5);
-  if (pts.length < 2) {
-    pts.splice(0, pts.length, [seg.from.lat, seg.from.lon], [seg.to.lat, seg.to.lon]);
-  }
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) {
-    const [a, b] = [pts[i - 1], pts[i]];
-    const dx = (b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180);
-    const dy = b[0] - a[0];
-    cum.push(cum[i - 1] + Math.hypot(dx, dy));
-  }
-  return {
-    seg,
-    pts,
-    cum,
-    t0: new Date(seg.departure).getTime(),
-    t1: new Date(seg.arrival).getTime(),
-  };
-}
-
-/** Posizione interpolata lungo il segmento al tempo t, null se fuori finestra. */
-export function positionAt(p, t) {
-  if (t < p.t0 || t > p.t1) return null;
-  const total = p.cum[p.cum.length - 1];
-  const f = p.t1 > p.t0 ? (t - p.t0) / (p.t1 - p.t0) : 0;
-  const target = total * f;
-  let i = 1;
-  while (i < p.cum.length - 1 && p.cum[i] < target) i++;
-  const span = p.cum[i] - p.cum[i - 1] || 1;
-  const k = (target - p.cum[i - 1]) / span;
-  const a = p.pts[i - 1]; const b = p.pts[i];
-  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-}
-
-export function vehicleIcon(seg, label) {
-  const { bg, fg } = lineColors({ routeColor: seg.routeColor, mode: seg.mode });
-  return L.divIcon({
-    className: `veh${seg.realTime ? ' rt' : ' sched'}`,
-    html: `<span style="background:${bg};color:${fg};border-color:${seg.realTime ? fg : bg}">${esc(label)}</span>`,
-    iconSize: null,
-    iconAnchor: [0, 0],
-  });
 }
 
 export function viewMap({ main, signal, addTimer, makeMap }) {
@@ -83,7 +40,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> ${esc(t('Solo tempo reale'))}</label>
         <button class="btn small secondary" id="locate" type="button">◎ ${esc(t('Vicino a me'))}</button>
       </details>
-      <div class="map-legend muted"><span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
+      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">12</span> GPS · ` : ''}<span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
     </section>`;
 
   const statusEl = main.querySelector('#status');
@@ -97,8 +54,13 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
 
   const lineLayer = L.layerGroup().addTo(map);
   const stopLayer = L.layerGroup().addTo(map);
-  const vehLayer = L.layerGroup().addTo(map);
   map.createPane('vehicles').style.zIndex = 650;
+  const vehLayer = new VehicleLayer(map, {
+    pane: 'vehicles',
+    tooltip: (v) => vehicleTooltip(v),
+    onClick: (v) => { if (v.tripId) location.hash = `#/corsa/${encodeURIComponent(v.tripId)}`; },
+  });
+  signal.addEventListener('abort', () => vehLayer.destroy(), { once: true });
 
   const opts = () => ({
     stops: main.querySelector('#optStops').checked,
@@ -203,64 +165,67 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   }
 
   // ---------------------------------------------------------- mezzi
-  let segments = [];
-  const markers = new Map(); // tripId -> marker
+  let trips = new Map();
+  let gps = [];
+
+  const tripsVisible = () => opts().vehicles && map.getZoom() >= ZOOM_TRIPS;
 
   async function loadTrips() {
     if (!opts().vehicles) { clearVehicles(); setStatus('trips', ''); return; }
     if (map.getZoom() < ZOOM_TRIPS) { clearVehicles(); setStatus('trips', t('Avvicinati per vedere i mezzi')); return; }
     const { min, max } = boxOf(map);
-    const now = Date.now();
+    const tNow = clock();
     try {
+      // Finestra ampia all'indietro: serve a sapere dove il mezzo è fermo in sosta.
       const res = await api.tripsInBox(
         min, max, map.getZoom(),
-        new Date(now - 30000).toISOString(), new Date(now + TRIPS_WINDOW_MS).toISOString(),
+        new Date(tNow - 4 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(),
         { signal: freshSignal('trips') },
       );
-      segments = (res || []).map(prepareSegment);
+      trips = buildTrips(res);
       drawVehicles();
     } catch (e) {
       if (!isAbort(e)) setStatus('trips', t('Mezzi non disponibili'));
     }
   }
 
+  async function loadGps() {
+    if (!gpsEnabled() || !tripsVisible()) { gps = []; return; }
+    const b = map.getBounds();
+    try {
+      gps = await fetchGps([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((x) => x.toFixed(4)), signal);
+      drawVehicles();
+    } catch { /* ignora */ }
+  }
+
   function clearVehicles() {
-    segments = [];
-    vehLayer.clearLayers();
-    markers.clear();
+    trips = new Map();
+    gps = [];
+    vehLayer.update([]);
+  }
+
+  function vehicleTooltip(v) {
+    const src = v.source === 'gps' ? t('posizione GPS') : v.source === 'rt' ? t('tempo reale') : t('stimato');
+    const e = v.est;
+    let where = '';
+    if (e && e.seg) where = e.moving ? `${esc(e.seg.seg.from.name)} → ${esc(e.seg.seg.to.name)}` : `${esc(t('in fermata'))}: ${esc(e.stopName || '')}`;
+    const age = v.gps ? Math.max(0, Math.round((clock() - v.gps.ts * 1000) / 1000)) : null;
+    return `<b>${esc(v.label || modeLabel(v.mode))}</b> · ${esc(modeLabel(v.mode))}${where ? `<br>${where}` : ''}`
+      + `${e && e.seg ? `<br>${esc(t('arrivo'))} ${esc(fmtTime(e.seg.seg.arrival))}` : ''}`
+      + `<br>${esc(src)}${age !== null ? ` (${esc(t('{s} s fa', { s: age }))})` : ''}`;
   }
 
   function drawVehicles() {
-    if (!opts().vehicles) return;
-    const t = Date.now();
+    if (!tripsVisible()) return;
     const onlyRt = opts().onlyRt;
-    const alive = new Set();
-    let rt = 0; let est = 0;
-    for (const p of segments) {
-      if (onlyRt && !p.seg.realTime) continue;
-      const pos = positionAt(p, t);
-      if (!pos) continue;
-      const trip = (p.seg.trips && p.seg.trips[0]) || {};
-      const id = trip.tripId || `${p.t0}-${p.seg.from.name}`;
-      if (alive.has(id)) continue;
-      alive.add(id);
-      if (p.seg.realTime) rt++; else est++;
-      let m = markers.get(id);
-      if (!m) {
-        const label = trip.displayName || trip.routeShortName || modeLabel(p.seg.mode);
-        m = L.marker(pos, { icon: vehicleIcon(p.seg, label), pane: 'vehicles', keyboard: false }).addTo(vehLayer);
-        m.bindTooltip(() => `${esc(label)} · ${esc(modeLabel(p.seg.mode))}<br>${esc(p.seg.from.name)} → ${esc(p.seg.to.name)}<br>`
-          + `${esc(t('arrivo'))} ${esc(fmtTime(p.seg.arrival))} · ${esc(p.seg.realTime ? t('tempo reale') : t('stimato'))}`);
-        if (trip.tripId) m.on('click', () => { location.hash = `#/corsa/${encodeURIComponent(trip.tripId)}`; });
-        markers.set(id, m);
-      } else {
-        m.setLatLng(pos);
-      }
-    }
-    for (const [id, m] of markers) {
-      if (!alive.has(id)) { m.remove(); markers.delete(id); }
-    }
-    setStatus('trips', rt + est ? tn(rt + est, '1 mezzo ({rt} in tempo reale)', '{n} mezzi ({rt} in tempo reale)', { rt }) : t('Nessun mezzo in movimento qui'));
+    const list = fuse(trips, gps, clock()).filter((v) => !onlyRt || v.source !== 'sched');
+    vehLayer.update(list);
+    const c = { gps: 0, rt: 0, sched: 0 };
+    list.forEach((v) => { c[v.source]++; });
+    const n = list.length;
+    setStatus('trips', n
+      ? `${tn(n, '1 mezzo', '{n} mezzi')}: ${[c.gps ? `${c.gps} GPS` : '', c.rt ? `${c.rt} ${t('tempo reale')}` : '', c.sched ? `${c.sched} ${t('stimati')}` : ''].filter(Boolean).join(', ')}`
+      : t('Nessun mezzo in movimento qui'));
   }
 
   // ---------------------------------------------------------- eventi
@@ -270,6 +235,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
     loadStops();
     loadLines();
     loadTrips();
+    loadGps();
   }, 400);
   map.on('moveend', reload);
 
@@ -285,8 +251,11 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
     } catch (e) { alert(e.message); }
   });
 
-  addTimer(setInterval(() => { if (document.visibilityState === 'visible') drawVehicles(); }, ANIM_MS));
-  addTimer(setInterval(() => { if (document.visibilityState === 'visible') loadTrips(); }, TRIPS_REFRESH_MS));
+  const visible = () => document.visibilityState === 'visible';
+  addTimer(setInterval(() => { if (visible()) drawVehicles(); }, TICK_MS));
+  addTimer(setInterval(() => { if (visible()) loadTrips(); }, TRIPS_REFRESH_MS));
+  if (gpsEnabled()) addTimer(setInterval(() => { if (visible()) loadGps(); }, GPS_REFRESH_MS));
+  syncClock().then(() => drawVehicles());
 
   // Leaflet calcola le dimensioni dopo il layout
   setTimeout(() => { if (signal.aborted) return; map.invalidateSize(); reload(); }, 50);
