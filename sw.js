@@ -1,6 +1,6 @@
 // Service worker: tiene in cache solo l'interfaccia dell'app.
 // Le chiamate all'API di Transitous e le mappe non vengono mai messe in cache.
-const VERSION = 'move-italia-v1';
+const VERSION = 'move-italia-v2';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   'js/api.js',
   'js/ui.js',
   'js/util.js',
+  'js/map.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

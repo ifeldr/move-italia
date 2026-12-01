@@ -12,6 +12,8 @@ server, niente registrazione, nessun tracciamento.
   Aggiornamento automatico ogni minuto.
 - **Corsa**: tutte le fermate di un bus/treno/battello con orari aggiornati e tracciato sulla mappa.
 - **Percorso** da A a B (fermate, indirizzi, luoghi o posizione attuale), in partenza o in arrivo a un'ora.
+- **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento:
+  pieni se la posizione viene dal tempo reale, tratteggiati se è stimata dall'orario.
 - **Fermate vicine** tramite geolocalizzazione.
 - **Scioperi** nei trasporti dal calendario CGSSE, filtrabili per settore e località.
 - **Preferiti** e ricerche recenti salvati nel browser; installabile come app (PWA).
@@ -56,7 +58,8 @@ Dettagli: <https://transitous.org/api/>.
 index.html            pagina unica
 css/style.css         stile (tema chiaro/scuro automatico)
 js/api.js             client API Transitous (con rilevamento della versione degli endpoint)
-js/app.js             viste e router (#/fermata, #/corsa, #/percorso, #/scioperi, #/info)
+js/app.js             viste e router (#/fermata, #/corsa, #/percorso, #/mappa, #/scioperi, #/info)
+js/map.js             pagina mappa (fermate, linee, mezzi)
 js/ui.js, js/util.js  componenti e funzioni di supporto
 sw.js                 service worker (cache della sola interfaccia)
 data/scioperi.json    generato dal workflow

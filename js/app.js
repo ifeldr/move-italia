@@ -6,6 +6,7 @@ import {
 import {
   modeLabel, isTransit, lineColors, lineBadge, lineName, timeCell, trackOf, errorBox, loading,
 } from './ui.js';
+import { viewMap } from './map.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -655,9 +656,11 @@ function route() {
   if (section === 'fermata' && parts[1]) viewStop(parts.slice(1).join('/'), params);
   else if (section === 'corsa' && parts[1]) viewTrip(parts.slice(1).join('/'), params);
   else if (section === 'percorso') viewPlan(params);
+  else if (section === 'mappa') viewMap({ main, signal: signal(), addTimer: (t) => view.timers.push(t), makeMap });
   else if (section === 'scioperi') viewStrikes();
   else if (section === 'info') viewInfo();
   else viewHome();
+  document.body.classList.toggle('on-map', section === 'mappa');
   window.scrollTo(0, 0);
 }
 

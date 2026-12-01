@@ -14,6 +14,7 @@ const VERSIONED = {
   stoptimes: [6, 5, 4, 3, 2, 1],
   trip: [6, 5, 4, 3, 2, 1],
   'map/stops': [6, 5, 4, 3, 2, 1],
+  'map/trips': [6, 5, 4, 3, 2, 1],
 };
 const VERSION_TTL = 24 * 3600 * 1000;
 
@@ -112,6 +113,16 @@ export function trip(tripId, { signal } = {}) {
 /** Fermate dentro un rettangolo (min/max = "lat,lon"). */
 export function stopsInBox(min, max, { signal } = {}) {
   return versioned('map/stops', { min, max, language: 'it' }, signal);
+}
+
+/** Segmenti di corsa (mezzi in movimento) nel rettangolo e nella finestra temporale. */
+export function tripsInBox(min, max, zoom, startTime, endTime, { signal } = {}) {
+  return versioned('map/trips', { min, max, zoom: Math.round(zoom), startTime, endTime, language: 'it' }, signal);
+}
+
+/** Tracciati delle linee nel rettangolo (endpoint sperimentale di MOTIS). */
+export function routesInBox(min, max, zoom, { signal } = {}) {
+  return get('/api/experimental/map/routes', { min, max, zoom: Math.round(zoom), language: 'it' }, signal);
 }
 
 /** Calcolo percorso. from/to: id fermata oppure "lat,lon". */

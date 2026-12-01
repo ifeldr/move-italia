@@ -215,3 +215,44 @@ nav.tabs a.active { color: var(--primary); font-weight: 700; }
 @media (min-width: 720px) {
   .map { height: 380px; }
 }
+
+/* mappa */
+body.on-map { padding-bottom: 0; }
+body.on-map .foot { display: none; }
+body.on-map main { max-width: none; padding: 0; }
+.map-page { position: relative; }
+.map.full {
+  height: calc(100vh - 52px - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvh - 52px - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.map-panel {
+  position: absolute; top: 10px; right: 10px; z-index: 900; margin: 0; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px; font-size: .88rem; max-width: 210px;
+}
+.map-panel label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.map-panel .btn { margin-top: 4px; }
+.map-status { font-size: .78rem; }
+.map-status:empty { display: none; }
+.map-legend {
+  position: absolute; left: 10px; bottom: 26px; z-index: 900; background: var(--card); border-radius: 10px;
+  padding: 4px 8px; font-size: .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.15);
+}
+.veh { background: none; border: 0; }
+.veh span, .veh-demo {
+  display: inline-block; transform: translate(-50%, -50%); white-space: nowrap;
+  font: 700 11px/1 system-ui, sans-serif; padding: 3px 5px; border-radius: 9px; border: 2px solid;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35); max-width: 90px; overflow: hidden; text-overflow: ellipsis;
+}
+.veh.sched span { opacity: .6; border-style: dashed; }
+.veh-demo { transform: none; background: #1565c0; color: #fff; border-color: #fff; }
+.veh-demo.sched { opacity: .6; border-style: dashed; border-color: #1565c0; }
+.popup { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.popup-deps { display: flex; flex-direction: column; gap: 4px; }
+.popup-dep { display: flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; font-size: .85rem; flex-wrap: wrap; }
+.popup-dep .time { font-size: .9rem; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { background: var(--card); color: var(--text); }
+.map-panel summary { cursor: pointer; font-weight: 600; list-style: none; }
+.map-panel summary .map-status { display: block; font-weight: 400; }
+.map-panel summary::-webkit-details-marker { display: none; }
+.map-panel summary::before { content: "☰ "; }
+.map-panel[open] summary { margin-bottom: 4px; }
