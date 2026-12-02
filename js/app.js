@@ -13,6 +13,7 @@ import {
 } from './vehicles.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
+import { VEHICLE_PROXY } from './config.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -834,7 +835,7 @@ function viewLine(tripId) {
   };
 
   const loadGps = async () => {
-    if (!gpsEnabled() || !bbox) return;
+    if (!bbox || !gpsEnabled(bbox)) return;
     try { gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal()); tick(); } catch { /* ignora */ }
   };
 
@@ -852,7 +853,7 @@ function viewLine(tripId) {
         <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode)].filter(Boolean).join(' · '))}</p>
         <p><b id="lineCount">${esc(t('Caricamento…'))}</b></p>
         <p class="hint">${esc(t('Fermate nella direzione verso {d}. ↓ ↑ = mezzo in viaggio in questa direzione o in quella opposta, ■ = fermo in fermata.', { d: dest }))}</p>
-        <p class="legend-inline">${gpsEnabled() ? '<span class="veh-pill gps">↓</span> GPS ' : ''}<span class="veh-pill rt">↓</span> ${esc(t('tempo reale'))} <span class="veh-pill sched">↓</span> ${esc(t('stimato'))}</p>
+        <p class="legend-inline">${gpsEnabled(bbox) ? '<span class="veh-pill gps">↓</span> GPS ' : ''}<span class="veh-pill rt">↓</span> ${esc(t('tempo reale'))} <span class="veh-pill sched">↓</span> ${esc(t('stimato'))}</p>
         <ol class="timeline line-stops" id="lineStops"></ol>`;
       drawList([]);
       map = makeMap(main.querySelector('#map'));
@@ -879,7 +880,7 @@ function viewLine(tripId) {
   init();
   view.timers.push(setInterval(() => { if (document.visibilityState === 'visible') tick(); }, 1000));
   every(30000, loadVehicles);
-  if (gpsEnabled()) every(15000, loadGps);
+  every(15000, loadGps);
 }
 
 // ---------------------------------------------------------------- PERCORSO
@@ -1355,14 +1356,14 @@ function viewDiag() {
     row(t('Mappa'), window.L ? `Leaflet ${L.version}` : t('libreria non caricata'), !!window.L);
     const skew = await syncClock();
     row(t('Orologio del dispositivo'), Math.abs(skew) < 5000 ? t('corretto') : t('sfasato di {s} secondi (corretto in automatico sulla mappa)', { s: Math.round(skew / 1000) }), Math.abs(skew) < 5000 ? true : null);
-    if (gpsEnabled()) {
-      const gp = await timed(() => fetchGps([45.40, 12.15, 45.55, 12.40], signal()));
-      const st = gpsStatus;
-      row(t('Proxy GPS'), st.error ? st.error : t('{n} mezzi con GPS a Venezia/Mestre, {ms} ms', { n: gp.ok ? gp.r.length : 0, ms: gp.ms }), !st.error);
-      if (st.sources.length) row(t('Fonti GPS'), st.sources.map((x) => `${x.name}: ${x.ok ? `${x.count}` : `✗ ${x.error || ''}`}`).join(' · '), st.sources.every((x) => x.ok) ? true : null);
-    } else {
-      row(t('Proxy GPS'), t('non configurato (solo posizioni stimate)'));
+    row(t('Proxy GPS'), VEHICLE_PROXY || t('non configurato: solo feed leggibili direttamente dal browser'), VEHICLE_PROXY ? null : null);
+    const gp = await timed(() => fetchGps([45.40, 12.15, 45.55, 12.40], signal()));
+    row(t('Mezzi GPS a Venezia/Mestre'), gp.ok ? t('{n} mezzi, {ms} ms', { n: gp.r.length, ms: gp.ms }) : gp.e.message, gp.ok && gp.r.length > 0 ? true : null);
+    if (gpsStatus.sources.length) {
+      const modeLabel_ = (m) => (m === 'diretto' ? t('diretto') : m === 'proxy' ? 'proxy' : t('non disponibile'));
+      row(t('Fonti GPS'), gpsStatus.sources.map((x) => `${x.name}: ${modeLabel_(x.mode)}${x.ok ? `, ${x.count}` : ` ✗ ${x.error || ''}`}`).join(' · '), gpsStatus.sources.every((x) => x.ok) ? true : null);
     }
+    if (Date.now() < gpsStatus.pausedUntil) row(t('Proxy GPS'), t('in pausa fino alle {ora} dopo un errore', { ora: fmtTime(new Date(gpsStatus.pausedUntil).toISOString()) }), false);
     row(t('Lingua'), lang);
     row('Browser', navigator.userAgent);
   };

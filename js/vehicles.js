@@ -6,6 +6,7 @@
 //  3. solo orario programmato: posizione stimata.
 import { decodePolyline, esc } from './util.js';
 import { VEHICLE_PROXY } from './config.js';
+import { FEEDS, decodeVehiclePositions, intersects, vehiclesInBox } from '../proxy/gtfsrt.js';
 import { lineColors } from './ui.js';
 
 // ------------------------------------------------------------------ orologio
@@ -156,29 +157,119 @@ export function estimate(trip, t) {
   return null;
 }
 
-// ------------------------------------------------------------------ GPS dal proxy
+// ------------------------------------------------------------------ GPS: lettura diretta + proxy
+//
+// Per ogni azienda il browser prova prima a leggere il feed direttamente (gratis, nessun intermediario).
+// Se l'azienda non lo permette (CORS) o il file è troppo pesante per il telefono, usa il proxy, se configurato.
+// Se il proxy non risponde (per esempio limite giornaliero raggiunto) si mette in pausa per qualche minuto:
+// nel frattempo i mezzi vengono mostrati con le posizioni stimate.
 
-export const gpsEnabled = () => !!VEHICLE_PROXY;
-export const gpsStatus = { last: null, count: 0, error: null, sources: [] };
+const DIRECT_KEY = 'gps-diretto'; // id feed -> { ok: bool, big: bool, at }
+const DIRECT_RETRY_MS = 24 * 3600000; // un feed che blocca il browser viene ritentato dopo un giorno
+const DIRECT_TTL_MS = 12000; // ogni quanto riscaricare un feed letto direttamente
+const DIRECT_MAX_BYTES = 1500000; // oltre questa dimensione, se c'è il proxy, meglio lui (consumo dati)
+const PROXY_PAUSE_MS = 5 * 60000;
 
-/** Posizioni GPS nel rettangolo (array di veicoli) o [] se il proxy non è configurato. */
-export async function fetchGps(bounds, signal) {
-  if (!VEHICLE_PROXY) return [];
-  const url = `${VEHICLE_PROXY.replace(/\/$/, '')}/vehicles?bbox=${bounds.join(',')}`;
-  try {
-    const res = await fetch(url, { signal });
+export const gpsStatus = { last: null, count: 0, error: null, sources: [], pausedUntil: 0 };
+const directData = new Map(); // id -> { at, data, pending }
+
+function directState() {
+  try { return JSON.parse(localStorage.getItem(DIRECT_KEY) || '{}'); } catch { return {}; }
+}
+function saveDirectState(id, v) {
+  const all = directState();
+  all[id] = { ...v, at: Date.now() };
+  try { localStorage.setItem(DIRECT_KEY, JSON.stringify(all)); } catch { /* ignora */ }
+}
+
+/** Il feed va provato direttamente dal browser? */
+function tryDirect(feed) {
+  const st = directState()[feed.id];
+  if (!st) return true;
+  if (st.ok === false) return Date.now() - st.at > DIRECT_RETRY_MS;
+  if (st.big && VEHICLE_PROXY) return false;
+  return true;
+}
+
+async function loadDirect(feed, signal) {
+  const hit = directData.get(feed.id);
+  if (hit && hit.data && Date.now() - hit.at < DIRECT_TTL_MS) return hit.data;
+  if (hit && hit.pending) return hit.pending;
+  const pending = (async () => {
+    const res = await fetch(feed.url, { mode: 'cors', cache: 'no-store', signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    gpsStatus.last = Date.now();
-    gpsStatus.count = data.vehicles.length;
-    gpsStatus.sources = data.sources || [];
-    gpsStatus.error = null;
-    return data.vehicles;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const data = decodeVehiclePositions(buf);
+    saveDirectState(feed.id, { ok: true, big: buf.byteLength > DIRECT_MAX_BYTES });
+    directData.set(feed.id, { at: Date.now(), data });
+    return data;
+  })();
+  directData.set(feed.id, { ...(hit || {}), pending });
+  try {
+    return await pending;
   } catch (e) {
-    if (e.name === 'AbortError') throw e;
-    gpsStatus.error = e.message;
-    return [];
+    directData.delete(feed.id);
+    if (e.name !== 'AbortError') saveDirectState(feed.id, { ok: false });
+    throw e;
   }
+}
+
+/** Il GPS può funzionare in questa zona? (proxy configurato o feed leggibili direttamente) */
+export function gpsEnabled(bounds) {
+  const feeds = bounds ? FEEDS.filter((f) => intersects(f.bbox, bounds.map(Number))) : FEEDS;
+  if (!feeds.length) return false;
+  return !!VEHICLE_PROXY || feeds.some(tryDirect);
+}
+
+/** Posizioni GPS nel rettangolo [minLat, minLon, maxLat, maxLon], da tutte le fonti disponibili. */
+export async function fetchGps(bounds, signal) {
+  const bbox = bounds.map(Number);
+  const feeds = FEEDS.filter((f) => intersects(f.bbox, bbox));
+  if (!feeds.length) return [];
+  const vehicles = [];
+  const sources = [];
+  const viaProxy = [];
+
+  await Promise.all(feeds.map(async (f) => {
+    if (!tryDirect(f)) { viaProxy.push(f); return; }
+    try {
+      const data = await loadDirect(f, signal);
+      const list = vehiclesInBox(data, bbox, f.id);
+      vehicles.push(...list);
+      sources.push({ id: f.id, name: f.name, ok: true, count: list.length, mode: 'diretto' });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      viaProxy.push(f);
+    }
+  }));
+
+  if (viaProxy.length && VEHICLE_PROXY) {
+    if (Date.now() < gpsStatus.pausedUntil) {
+      viaProxy.forEach((f) => sources.push({ id: f.id, name: f.name, ok: false, count: 0, mode: 'proxy', error: 'proxy in pausa' }));
+    } else {
+      const url = `${VEHICLE_PROXY.replace(/\/$/, '')}/vehicles?bbox=${bbox.map((x) => x.toFixed(4)).join(',')}&feeds=${viaProxy.map((f) => f.id).join(',')}`;
+      try {
+        const res = await fetch(url, { signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        vehicles.push(...data.vehicles);
+        (data.sources || []).forEach((x) => sources.push({ ...x, mode: 'proxy' }));
+        gpsStatus.error = null;
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        // Limite raggiunto o proxy irraggiungibile: pausa, poi si riprova.
+        gpsStatus.pausedUntil = Date.now() + PROXY_PAUSE_MS;
+        gpsStatus.error = e.message;
+        viaProxy.forEach((f) => sources.push({ id: f.id, name: f.name, ok: false, count: 0, mode: 'proxy', error: e.message }));
+      }
+    }
+  } else {
+    viaProxy.forEach((f) => sources.push({ id: f.id, name: f.name, ok: false, count: 0, mode: 'nessuno', error: 'non leggibile dal browser e proxy non configurato' }));
+  }
+  gpsStatus.last = Date.now();
+  gpsStatus.count = vehicles.length;
+  gpsStatus.sources = sources;
+  return vehicles;
 }
 
 const GPS_MAX_AGE = 120000;

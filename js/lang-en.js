@@ -290,4 +290,9 @@ export const EN = {
   '{n} mezzi con GPS a Venezia/Mestre, {ms} ms': '{n} GPS vehicles in Venice/Mestre, {ms} ms',
   'Fonti GPS': 'GPS sources',
   'non configurato (solo posizioni stimate)': 'not configured (estimated positions only)',
+  'non configurato: solo feed leggibili direttamente dal browser': 'not configured: only feeds the browser can read directly',
+  'Mezzi GPS a Venezia/Mestre': 'GPS vehicles in Venice/Mestre',
+  '{n} mezzi, {ms} ms': '{n} vehicles, {ms} ms',
+  'non disponibile': 'not available',
+  'in pausa fino alle {ora} dopo un errore': 'paused until {ora} after an error',
 };

@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY worker.js server.mjs ./
+COPY gtfsrt.js worker.js server.mjs ./
 ENV PORT=8787
 EXPOSE 8787
 USER node

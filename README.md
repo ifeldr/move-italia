@@ -24,8 +24,9 @@ server, niente registrazione, nessun tracciamento.
   **aggiungere al calendario** (file `.ics` con promemoria 15 minuti prima).
 - **Mappa** con fermate (popup con le prossime partenze), tracciati delle linee e mezzi in movimento.
   La posizione di ogni mezzo viene dalla fonte migliore disponibile:
-  1. **GPS dell'azienda** (alone verde) – feed GTFS-RT VehiclePositions tramite il [proxy](proxy/README.md) facoltativo
-     (ACTV bus e battelli, GTT, Roma, TEP Parma, Autolinee Toscane); la posizione viene agganciata al percorso;
+  1. **GPS dell'azienda** (alone verde) – feed GTFS-RT VehiclePositions (ACTV bus e battelli, GTT, Roma, TEP Parma,
+     Autolinee Toscane), letti direttamente dal browser quando l'azienda lo permette, altrimenti tramite il
+     [proxy](proxy/README.md) facoltativo; la posizione viene agganciata al percorso;
   2. **tempo reale di Transitous** (bordo pieno) – orari aggiornati con il ritardo, posizione calcolata lungo il percorso;
   3. **orario programmato** (tratteggiato, semitrasparente).
 
@@ -91,6 +92,20 @@ Prova in locale:
 python3 -m http.server 8000
 # poi apri http://localhost:8000
 ```
+
+## Costi: zero, per chi pubblica e per chi usa
+
+Il sito è gratuito per tutti, senza pubblicità né abbonamenti, ed è pensato per restare gratuito anche
+se cresce:
+
+| Parte | Dove | Se arriva al limite |
+|---|---|---|
+| Sito (pagine, scioperi, copertura) | GitHub Pages | nessun limite pratico per un sito statico |
+| Orari e percorsi | API pubblica di Transitous, chiamata dal browser con cache e pause automatiche | oltre l'uso "leggero" va concordato con Transitous |
+| GPS letto direttamente | server delle aziende, dal browser | — |
+| GPS tramite proxy (facoltativo) | Cloudflare Workers, piano gratuito | si ferma fino a mezzanotte UTC; l'app mostra le posizioni stimate |
+
+Sito e proxy stanno su servizi separati apposta: se il proxy esaurisce la quota, il sito resta in linea.
 
 ## Condizioni d'uso di Transitous
 

@@ -84,6 +84,37 @@ SEGMENTS = [{"trips": [{"tripId": "t-2-5", "displayName": "2"}], "routeColor": "
              "departure": iso(-1), "arrival": iso(2), "scheduledDeparture": iso(-1), "scheduledArrival": iso(2),
              "realTime": True, "polyline": enc([(45.47, 12.24), (45.46, 12.26)], 5)}]
 
+# --- GTFS-RT VehiclePositions minimo, per simulare il feed di un'azienda
+def _varint(n):
+    out = bytearray()
+    while n > 127:
+        out.append((n & 127) | 128)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+
+def _field(num, wire, payload):
+    key = _varint(num * 8 + wire)
+    if wire == 2:
+        return key + _varint(len(payload)) + payload
+    return key + payload
+
+
+def vehicle_feed(vehicles):
+    import struct
+    out = _field(1, 2, _field(1, 2, b"2.0") + _field(3, 0, _varint(int(NOW.timestamp()))))
+    for i, (trip, lat, lon, label) in enumerate(vehicles):
+        trip_msg = _field(1, 2, trip.encode())
+        pos = _field(1, 5, struct.pack("<f", lat)) + _field(2, 5, struct.pack("<f", lon))
+        vp = _field(1, 2, trip_msg) + _field(2, 2, pos) + _field(5, 0, _varint(int(NOW.timestamp()) - 5)) + _field(8, 2, _field(2, 2, label.encode()))
+        out += _field(2, 2, _field(1, 2, str(i).encode()) + _field(4, 2, vp))
+    return out
+
+
+FEED_HOSTS = ["https://tpl.actv.it/**", "https://percorsieorari.gtt.to.it/**", "https://romamobilita.it/**",
+              "https://temporeale.cl.tep.pr.it/**", "https://regionetoscana.smartregion.toscana.it/**"]
+
 CALLS = []
 STATE = {"offline": False}
 
@@ -145,6 +176,9 @@ def main():
                                   timezone_id="Europe/Rome", locale="it-IT", accept_downloads=True)
         ctx.route("https://api.transitous.org/**", api)
         ctx.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=b"", content_type="image/png"))
+        for host in FEED_HOSTS:  # di base i feed delle aziende "bloccano" il browser (CORS)
+            ctx.route(host, lambda r: r.abort())
+        leaflet = None
         if os.environ.get("LEAFLET_DIR"):
             lf = pathlib.Path(os.environ["LEAFLET_DIR"])
 
@@ -263,7 +297,12 @@ def main():
         gps_body = {"generated": 0, "sources": [{"id": "actv-bus", "name": "ACTV bus", "ok": True, "count": 2}],
                     "vehicles": [{"src": "actv-bus", "tripId": "t-2-5", "lat": 45.466, "lon": 12.245, "ts": now_s - 5, "label": "2"},
                                  {"src": "actv-bus", "tripId": "sconosciuta", "vehicleId": "v7", "lat": 45.47, "lon": 12.25, "ts": now_s - 5, "label": "7"}]}
-        ctx.route("https://proxy.test/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(gps_body)))
+        proxy_calls = []
+
+        def proxy(r):
+            proxy_calls.append(r.request.url)
+            r.fulfill(status=200, content_type="application/json", body=json.dumps(gps_body))
+        ctx.route("https://proxy.test/**", proxy)
         pg2 = ctx.new_page()
         pg2.on("pageerror", lambda e: errors.append(str(e)))
         pg2.goto(BASE + "#/linea/t-2-5")
@@ -274,6 +313,29 @@ def main():
         pg2.goto(BASE + "#/mappa")
         pg2.wait_for_selector(".leaflet-marker-icon.veh.gps", timeout=10000)
         check("mezzi GPS sulla mappa", pg2.locator(".leaflet-marker-icon.veh.gps").count() == 2)
+        check("al proxy solo i feed non leggibili dal browser", proxy_calls and "feeds=actv-bus" in proxy_calls[-1], str(proxy_calls[-1:]))
+        pg2.close()
+
+        print("GPS letto direttamente dal browser (nessun proxy)")
+        ctx2 = browser.new_context(viewport={"width": 420, "height": 900}, service_workers="block", timezone_id="Europe/Rome", locale="it-IT")
+        ctx2.route("https://api.transitous.org/**", api)
+        ctx2.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=b"", content_type="image/png"))
+        if leaflet:
+            ctx2.route("https://unpkg.com/**", leaflet)
+        feed_bytes = vehicle_feed([("t-2-5", 45.466, 12.245, "2"), ("altra", 45.47, 12.25, "9")])
+        ctx2.route("https://tpl.actv.it/aut/**", lambda r: r.fulfill(status=200, body=feed_bytes, content_type="application/x-protobuf",
+                                                                    headers={"Access-Control-Allow-Origin": "*"}))
+        for host in FEED_HOSTS[1:]:
+            ctx2.route(host, lambda r: r.abort())
+        ctx2.route("https://tpl.actv.it/nav/**", lambda r: r.abort())
+        pg3 = ctx2.new_page()
+        pg3.on("pageerror", lambda e: errors.append(str(e)))
+        pg3.goto(BASE + "#/linea/t-2-5")
+        pg3.wait_for_selector("#lineStops .veh-pill.gps", timeout=10000)
+        check("GPS diretto sulla linea", pg3.locator("#lineStops .veh-pill.gps").count() == 1)
+        state = json.loads(pg3.evaluate("localStorage.getItem('gps-diretto')") or "{}")
+        check("feed diretto ricordato", state.get("actv-bus", {}).get("ok") is True and state.get("actv-nav", {}).get("ok") is False, str(state))
+        ctx2.close()
 
         browser.close()
     srv.shutdown()

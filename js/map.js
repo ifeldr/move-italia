@@ -190,10 +190,11 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   }
 
   async function loadGps() {
-    if (!gpsEnabled() || !tripsVisible()) { gps = []; return; }
     const b = map.getBounds();
+    const bounds = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((x) => x.toFixed(4));
+    if (!tripsVisible() || !gpsEnabled(bounds)) { gps = []; return; }
     try {
-      gps = await fetchGps([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((x) => x.toFixed(4)), signal);
+      gps = await fetchGps(bounds, signal);
       drawVehicles();
     } catch { /* ignora */ }
   }
@@ -254,7 +255,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   const visible = () => document.visibilityState === 'visible';
   addTimer(setInterval(() => { if (visible()) drawVehicles(); }, TICK_MS));
   addTimer(setInterval(() => { if (visible()) loadTrips(); }, TRIPS_REFRESH_MS));
-  if (gpsEnabled()) addTimer(setInterval(() => { if (visible()) loadGps(); }, GPS_REFRESH_MS));
+  addTimer(setInterval(() => { if (visible()) loadGps(); }, GPS_REFRESH_MS));
   syncClock().then(() => drawVehicles());
 
   // Leaflet calcola le dimensioni dopo il layout

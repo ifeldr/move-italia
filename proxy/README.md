@@ -1,10 +1,12 @@
 # Proxy GPS per Move Italia
 
-Le aziende che pubblicano la **posizione GPS** dei mezzi (feed GTFS-RT *VehiclePositions*) lo fanno in
-formato binario e senza intestazioni CORS: un browser non può leggerle direttamente. Questo piccolo proxy
-le scarica, le decodifica e le restituisce in JSON, con una cache di 10 secondi per non sovraccaricare le aziende.
+Alcune aziende pubblicano la **posizione GPS** dei mezzi (feed GTFS-RT *VehiclePositions*).
 
-Senza proxy l'app funziona lo stesso, con le sole posizioni stimate da Transitous.
+- Se l'azienda permette ai browser di leggerla (CORS), **l'app la legge direttamente**: nessun proxy, nessun costo.
+- Se non lo permette, serve questo proxy: scarica il feed, lo decodifica e lo restituisce in JSON al browser.
+
+Senza proxy l'app funziona lo stesso: usa i feed leggibili direttamente e, per il resto, le posizioni stimate
+da Transitous. Il proxy serve solo a vedere il GPS anche per le aziende che bloccano i browser.
 
 ## Feed inclusi
 
@@ -17,40 +19,67 @@ Senza proxy l'app funziona lo stesso, con le sole posizioni stimate da Transitou
 | `tep` | TEP | Parma |
 | `toscana` | Autolinee Toscane, linee regionali | Toscana |
 
-Gli indirizzi vengono da [Transitland Atlas](https://github.com/transitland/transitland-atlas).
+L'elenco è in [`gtfsrt.js`](gtfsrt.js) ed è condiviso tra proxy e app. Gli indirizzi vengono da
+[Transitland Atlas](https://github.com/transitland/transitland-atlas).
 **Prima di attivare il proxy verifica le condizioni d'uso di ciascun feed**; quelli che non vuoi usare si
-disattivano con `DISABLED_FEEDS` (es. `DISABLED_FEEDS=roma,toscana`).
+disattivano con la variabile `DISABLED_FEEDS` (es. `roma,toscana`).
 
-## Opzione 1: Cloudflare Workers (gratuito, consigliato)
+## Pubblicazione gratuita su Cloudflare Workers
 
-1. Crea un account su <https://dash.cloudflare.com> (il piano gratuito basta: 100.000 richieste al giorno).
-2. Dal computer, nella cartella `proxy/`:
-   ```sh
-   npx wrangler login
-   npx wrangler deploy
-   ```
-3. Wrangler stampa l'indirizzo, per esempio `https://move-italia-proxy.<tuo-account>.workers.dev`.
-4. Scrivilo in `js/config.js`:
+Il piano gratuito non chiede la carta di credito e non addebita nulla: 100.000 richieste al giorno,
+10 ms di CPU per richiesta. Il proxy è scritto per starci dentro:
+
+- ogni feed viene scaricato e decodificato **al massimo una volta ogni 10 secondi per data center**;
+  il risultato resta nella cache di Cloudflare ed è condiviso da tutti gli utenti;
+- le altre richieste leggono la copia pronta e filtrano solo la zona visibile;
+- il browser chiede al proxy solo i feed che non riesce a leggere da solo.
+
+Se un giorno il limite viene superato, il proxy smette di rispondere fino alla mezzanotte UTC: l'app se ne
+accorge, si mette in pausa per 5 minuti alla volta e nel frattempo mostra le posizioni stimate.
+Il sito (GitHub Pages) non ne risente.
+
+### Dal sito di Cloudflare (senza installare nulla)
+
+1. Crea un account gratuito su <https://dash.cloudflare.com>.
+2. **Workers & Pages → Create → Import a repository** e scegli `ifeldr/move-italia`.
+3. Nelle impostazioni di build indica come **root directory** `proxy` (il resto lo legge da `wrangler.toml`).
+4. Al termine Cloudflare mostra l'indirizzo, per esempio `https://move-italia-proxy.<tuo-account>.workers.dev`.
+   Aprendo `…/health` deve comparire l'elenco dei feed.
+5. Scrivi l'indirizzo in `js/config.js`:
    ```js
    export const VEHICLE_PROXY = 'https://move-italia-proxy.<tuo-account>.workers.dev';
    ```
-   e fai il commit: la mappa mostrerà i mezzi con il GPS (bordo verde con alone).
+   e fai il commit. Da quel momento ogni push aggiorna sia il sito sia il proxy.
 
-## Opzione 2: server tuo (Docker o Node)
+### Da riga di comando
+
+```sh
+cd proxy
+npx wrangler login
+npx wrangler deploy
+```
+
+### Controllo del consumo
+
+Nella dashboard di Cloudflare, **Workers & Pages → move-italia-proxy → Metrics**: richieste al giorno e
+tempo di CPU. Se compaiono errori *Exceeded CPU Time Limits*, il colpevole è quasi certamente un feed molto
+grande (Roma o Torino): disattivalo con `DISABLED_FEEDS` in `wrangler.toml` o nelle impostazioni del Worker.
+
+## In alternativa: Node o Docker
 
 ```sh
 cd proxy
 docker build -t move-italia-proxy .
-docker run -d --name move-italia-proxy -p 8787:8787 \
-  -e ALLOWED_ORIGINS=https://ifeldr.github.io move-italia-proxy
+docker run -d -p 8787:8787 -e ALLOWED_ORIGINS=https://ifeldr.github.io move-italia-proxy
+# oppure, senza Docker:  node proxy/server.mjs
 ```
 
-oppure, senza Docker: `node proxy/server.mjs` (Node 18 o superiore). Il proxy deve essere raggiungibile
-in **HTTPS** dal browser (es. dietro un reverse proxy), altrimenti GitHub Pages blocca le richieste.
+Il proxy deve essere raggiungibile in **HTTPS**, altrimenti il browser blocca le richieste dal sito.
 
 ## API
 
-- `GET /vehicles?bbox=minLat,minLon,maxLat,maxLon` – veicoli nel rettangolo (massimo circa 200 × 200 km)
+- `GET /vehicles?bbox=minLat,minLon,maxLat,maxLon[&feeds=id1,id2]` – veicoli nel rettangolo
+  (massimo circa 200 × 200 km), eventualmente solo dei feed indicati
 - `GET /health` – elenco dei feed attivi
 
 ## Test

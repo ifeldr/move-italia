@@ -1,7 +1,7 @@
 // Test del proxy GPS: decodifica protobuf e risposta /vehicles con feed simulati.
 // Uso: node tests/test_proxy.mjs
 import assert from 'node:assert/strict';
-import { decodeVehiclePositions, handle, FEEDS } from '../proxy/worker.js';
+import { decodeVehiclePositions, handle, FEEDS, _resetMemo } from '../proxy/worker.js';
 
 // --- piccolo codificatore protobuf, solo per il test
 const varint = (n) => { const out = []; while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128); } out.push(n); return out; };
@@ -78,4 +78,21 @@ assert.equal((await handle(req('/health'))).status, 200);
 assert.equal((await handle(new Request('https://proxy.test/vehicles', { method: 'OPTIONS' }))).status, 204);
 assert.equal(FEEDS.length >= 5, true);
 console.log('ok limiti');
+
+// 5. cache condivisa (Cache API di Cloudflare simulata): un'altra istanza non riscarica né ridecodifica
+const store = new Map();
+globalThis.caches = { default: {
+  match: async (k) => (store.has(k) ? new Response(store.get(k)) : undefined),
+  put: async (k, r) => { store.set(k, await r.text()); },
+} };
+_resetMemo();
+await (await handle(req('/vehicles?bbox=45.45,12.20,45.50,12.26&feeds=actv-bus'))).json();
+assert.ok(store.size >= 1, 'feed decodificato salvato nella cache condivisa');
+_resetMemo(); // nuova istanza del worker
+const fetchBefore = calls;
+body = await (await handle(req('/vehicles?bbox=45.45,12.20,45.50,12.26&feeds=actv-bus'))).json();
+assert.equal(calls, fetchBefore, 'servito dalla cache condivisa senza scaricare');
+assert.deepEqual(body.vehicles.map((v) => v.tripId), ['TRIP_A']);
+assert.deepEqual(body.sources.map((s) => s.id), ['actv-bus'], 'parametro feeds rispettato');
+console.log('ok cache condivisa');
 console.log('Tutti i test del proxy superati');
