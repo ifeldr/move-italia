@@ -42,28 +42,31 @@ Il sito (GitHub Pages) non ne risente.
 
 1. Crea un account gratuito su <https://dash.cloudflare.com>.
 2. **Workers & Pages → Create → Import a repository** e scegli `ifeldr/move-italia`.
-3. Nelle impostazioni di build indica come **root directory** `proxy` (il resto lo legge da `wrangler.toml`).
-4. Al termine Cloudflare mostra l'indirizzo, per esempio `https://move-italia-proxy.<tuo-account>.workers.dev`.
-   Aprendo `…/health` deve comparire l'elenco dei feed.
+3. Lascia la cartella principale del repository: Cloudflare legge il file `wrangler.toml` nella radice,
+   che punta a `proxy/worker.js`. Il nome del Worker deve essere **`move-italia`**, come in quel file
+   (se scegli un altro nome, cambialo anche in `wrangler.toml`, altrimenti la build fallisce).
+4. Al termine Cloudflare mostra l'indirizzo, per esempio `https://move-italia.<tuo-account>.workers.dev`.
+   Aprendo `…/health` deve comparire `"app": "move-italia-proxy"` con l'elenco dei feed.
+   Se compare un errore 404 o la home del sito, Cloudflare ha pubblicato le pagine invece del proxy:
+   controlla in *Settings → Build* che il comando di deploy sia `npx wrangler deploy` e che la cartella sia quella principale.
 5. Scrivi l'indirizzo in `js/config.js`:
    ```js
-   export const VEHICLE_PROXY = 'https://move-italia-proxy.<tuo-account>.workers.dev';
+   export const VEHICLE_PROXY = 'https://move-italia.<tuo-account>.workers.dev';
    ```
    e fai il commit. Da quel momento ogni push aggiorna sia il sito sia il proxy.
 
 ### Da riga di comando
 
 ```sh
-cd proxy
 npx wrangler login
-npx wrangler deploy
+npx wrangler deploy   # dalla cartella principale del repository
 ```
 
 ### Controllo del consumo
 
-Nella dashboard di Cloudflare, **Workers & Pages → move-italia-proxy → Metrics**: richieste al giorno e
+Nella dashboard di Cloudflare, **Workers & Pages → move-italia → Metrics**: richieste al giorno e
 tempo di CPU. Se compaiono errori *Exceeded CPU Time Limits*, il colpevole è quasi certamente un feed molto
-grande (Roma o Torino): disattivalo con `DISABLED_FEEDS` in `wrangler.toml` o nelle impostazioni del Worker.
+grande (Roma o Torino): disattivalo con `DISABLED_FEEDS` nel `wrangler.toml` della cartella principale o nelle impostazioni del Worker.
 
 ## In alternativa: Node o Docker
 

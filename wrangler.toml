@@ -1,0 +1,12 @@
+# Configurazione di Cloudflare Workers per il proxy GPS (cartella proxy/).
+# Cloudflare la legge quando costruisce il progetto dalla cartella principale del repository.
+# Il nome deve coincidere con quello del Worker creato su Cloudflare.
+name = "move-italia"
+main = "proxy/worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Siti autorizzati a usare il proxy (separati da virgola)
+ALLOWED_ORIGINS = "https://ifeldr.github.io,http://localhost:8000"
+# Feed da disattivare, es. "toscana,roma"
+DISABLED_FEEDS = ""

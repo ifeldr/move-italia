@@ -1,5 +1,5 @@
 # Cloudflare Worker del proxy GPS. Pubblicazione:  cd proxy && npx wrangler deploy
-name = "move-italia-proxy"
+name = "move-italia"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 
