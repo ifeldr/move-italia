@@ -1427,7 +1427,17 @@ function viewDiag() {
       const items = st.ok ? (st.r.stopTimes || []) : [];
       row(t('Partenze ({s})', { s: stop.name }), st.ok ? t('{n} partenze, {rt} in tempo reale, {ms} ms', { n: items.length, rt: items.filter((x) => x.realTime).length, ms: st.ms }) : st.e.message, st.ok);
       if (VEHICLE_PROXY) {
-        const rail = items.map((x) => trainNumber(x.tripShortName || x.displayName || x.routeShortName)).filter(Boolean)[0];
+        const RAIL = ['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
+        const railOf = (list) => list.filter((x) => RAIL.includes(x.mode) && !x.cancelled)
+          .map((x) => trainNumber(x.tripShortName || x.displayName || x.routeShortName)).filter(Boolean)[0];
+        let rail = railOf(items);
+        if (!rail) {
+          // La fermata trovata può essere quella dei battelli: prova la stazione di Mestre.
+          try {
+            const ms = italyFirst(await api.geocode('Venezia Mestre', { stopsOnly: true, signal: signal() }))[0];
+            if (ms) rail = railOf((await api.stoptimes(ms.id, { n: 20, signal: signal() })).stopTimes || []);
+          } catch { /* nessun treno */ }
+        }
         if (rail) {
           const tr = await timed(() => fetchTrains([rail], signal()));
           const info = tr.ok ? tr.r.get(rail) : null;
