@@ -1,10 +1,10 @@
 :root {
   /* palette (verde acqua + blu, neutri ardesia) */
-  --c-primary-50: #effaf8; --c-primary-100: #cdefea; --c-primary-500: #0aa496; --c-primary-600: #009b8e;
-  --c-primary-700: #007a70; --c-primary-800: #00625a;
-  --c-blue-600: #005daa; --c-blue-700: #004a88;
-  --c-yellow: #f2b705; --c-red: #e0243f; --c-red-600: #c8102e;
-  --mode-bus: #f2b705; --mode-tram: #c8102e; --mode-ferry: #005daa; --mode-train: #7c3aed; --mode-metro: #6a1b9a;
+  --c-primary-50: #eef2ff; --c-primary-100: #e0e7ff; --c-primary-500: #6366f1; --c-primary-600: #4f46e5;
+  --c-primary-700: #4338ca; --c-primary-800: #3730a3;
+  --c-blue-600: #ea580c; --c-blue-700: #c2410c;
+  --c-yellow: #f59e0b; --c-red: #e11d48; --c-red-600: #be123c;
+  --mode-bus: #f97316; --mode-tram: #e11d48; --mode-ferry: #0891b2; --mode-train: #16a34a; --mode-metro: #9333ea;
 
   --bg: #f8fafc;
   --card: #ffffff;
@@ -12,10 +12,10 @@
   --text: #0d1b2a;
   --muted: #64748b;
   --line: #e2e8f0;
-  --primary: #009b8e;
-  --primary-strong: #007a70;
+  --primary: #4f46e5;
+  --primary-strong: #4338ca;
   --primary-text: #ffffff;
-  --cta: #005daa;
+  --cta: #ea580c;
   --ok: #16a34a;
   --warn: #d49e00;
   --bad: #e0243f;
@@ -25,7 +25,7 @@
   --radius-md: 12px;
   --shadow: 0 2px 8px rgba(0,0,0,.06);
   --shadow-md: 0 4px 16px rgba(0,0,0,.10);
-  --hero: linear-gradient(135deg, #00625a 0%, #009b8e 55%, #2bb3a3 100%);
+  --hero: linear-gradient(135deg, #312e81 0%, #4338ca 50%, #6366f1 100%);
   --font: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --nav-w: 232px;
   color-scheme: light dark;
@@ -39,10 +39,10 @@
     --text: #e8eef5;
     --muted: #94a3b8;
     --line: #1e3047;
-    --primary: #2bb3a3;
-    --primary-strong: #62c9bc;
-    --primary-text: #04201d;
-    --cta: #3f86c9;
+    --primary: #818cf8;
+    --primary-strong: #a5b4fc;
+    --primary-text: #1e1b4b;
+    --cta: #fb923c;
     --ok: #4ade80;
     --warn: #fbbf24;
     --bad: #f87171;
@@ -417,10 +417,10 @@ body.board-mode main { max-width: none; padding: 0; }
   background: #fff; color: #1565c0; border: 2px solid currentColor; box-shadow: 0 1px 3px rgba(0,0,0,.35);
 }
 .stop-pin.big { width: 24px; height: 24px; border-radius: 6px; }
-.stop-pin.k-train { color: #2e7d32; }
-.stop-pin.k-metro { color: #6a1b9a; }
-.stop-pin.k-tram { color: #c62828; }
-.stop-pin.k-ferry { color: #00838f; }
+.stop-pin.k-train { color: #16a34a; }
+.stop-pin.k-metro { color: #9333ea; }
+.stop-pin.k-tram { color: #e11d48; }
+.stop-pin.k-ferry { color: #0891b2; }
 .stop-pin.k-cable { color: #5d4037; }
 .stop-ico:hover .stop-pin { transform: scale(1.15); }
 
@@ -458,7 +458,7 @@ nav.tabs a { font-weight: 500; }
 nav.tabs a .nav-ico { display: inline-flex; padding: 4px 14px; border-radius: 999px; }
 nav.tabs a.active { color: var(--primary-strong); }
 nav.tabs a.active .nav-ico { background: var(--c-primary-50); }
-@media (prefers-color-scheme: dark) { nav.tabs a.active .nav-ico { background: rgba(43,179,163,.16); } }
+@media (prefers-color-scheme: dark) { nav.tabs a.active .nav-ico { background: rgba(129,140,248,.18); } }
 nav.tabs .nav-brand { display: none; }
 nav.tabs svg { width: 22px; height: 22px; }
 
@@ -481,7 +481,7 @@ nav.tabs svg { width: 22px; height: 22px; }
   }
   nav.tabs a .nav-ico { padding: 0; background: none !important; }
   nav.tabs a.active { background: var(--c-primary-50); color: var(--primary-strong); font-weight: 700; }
-  @media (prefers-color-scheme: dark) { nav.tabs a.active { background: rgba(43,179,163,.16); } }
+  @media (prefers-color-scheme: dark) { nav.tabs a.active { background: rgba(129,140,248,.18); } }
   main { max-width: 1100px; padding: 18px 28px; }
   .foot { padding-left: 28px; }
   body.on-map main { padding: 0; }
@@ -533,12 +533,12 @@ nav.tabs svg { width: 22px; height: 22px; }
 .alert-row.danger .ar-ico { background: #fff; color: var(--c-red-600); border: 1px solid #f7c6cf; }
 .alert-row.warning { background: #fef9e6; border-color: #f6e2a0; }
 .alert-row.warning .ar-ico { background: #fff; color: var(--warn); border: 1px solid #f6e2a0; }
-.alert-row.info { background: #eef5fc; border-color: #cfe0f3; }
-.alert-row.info .ar-ico { background: #fff; color: var(--cta); border: 1px solid #cfe0f3; }
+.alert-row.info { background: #eef2ff; border-color: #c7d2fe; }
+.alert-row.info .ar-ico { background: #fff; color: var(--primary); border: 1px solid #c7d2fe; }
 @media (prefers-color-scheme: dark) {
   .alert-row.danger { background: #2a1218; border-color: #5b2330; }
   .alert-row.warning { background: #2a2310; border-color: #5a4a17; }
-  .alert-row.info { background: #0f2238; border-color: #1f3d62; }
+  .alert-row.info { background: #1a1b3a; border-color: #312e81; }
   .alert-row .ar-ico { background: var(--surface-2) !important; }
 }
 .banner { border-radius: var(--radius); background: #fdf1f3; border: 1px solid #f7c6cf; }
@@ -588,7 +588,7 @@ nav.tabs svg { width: 22px; height: 22px; }
 /* intestazione fermata */
 .stop-head { display: flex; align-items: center; gap: 12px; }
 .stop-head .sh-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--c-primary-50); color: var(--primary); display: flex; align-items: center; justify-content: center; }
-@media (prefers-color-scheme: dark) { .stop-head .sh-ico { background: rgba(43,179,163,.16); } }
+@media (prefers-color-scheme: dark) { .stop-head .sh-ico { background: rgba(129,140,248,.18); } }
 .stop-head h1 { margin: 0; font-size: 1.3rem; }
 
 /* barra di scelta sulla mappa */
@@ -620,7 +620,7 @@ nav.tabs svg { width: 22px; height: 22px; }
 .stop-pin.k-metro::before { background: var(--mode-metro); }
 .stop-label {
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap;
-  font: 500 11px/1.15 var(--font); color: #1e3a8a; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; text-align: center; max-width: 120px; white-space: normal;
+  font: 500 11px/1.15 var(--font); color: #312e81; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; text-align: center; max-width: 120px; white-space: normal;
 }
 
 /* mezzi: cerchio colorato con pittogramma, numero di linea sotto, freccia di direzione */
@@ -654,3 +654,6 @@ nav.tabs svg { width: 22px; height: 22px; }
 @media (min-width: 900px) { nav.tabs a.nav-brand small { display: none; } }
 .strike-alert .ar-text small { margin-top: 2px; }
 .strike-alert .ar-text small b { font-size: inherit; text-transform: capitalize; }
+.mins { color: var(--text); }
+.mins.rt, .next b.live { color: var(--primary-strong); }
+.next b { color: var(--text); }

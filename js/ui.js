@@ -11,9 +11,9 @@ const MODE_LABEL = {
 };
 
 const MODE_COLOR = {
-  BUS: '#f2b705', TROLLEYBUS: '#f2b705', COACH: '#475569', TRAM: '#c8102e', SUBWAY: '#6a1b9a', METRO: '#6a1b9a', FERRY: '#005daa',
-  RAIL: '#7c3aed', REGIONAL_RAIL: '#7c3aed', REGIONAL_FAST_RAIL: '#7c3aed', SUBURBAN: '#7c3aed',
-  HIGHSPEED_RAIL: '#c8102e', LONG_DISTANCE: '#334155', NIGHT_RAIL: '#283593', WALK: '#64748b',
+  BUS: '#f97316', TROLLEYBUS: '#f97316', COACH: '#475569', TRAM: '#e11d48', SUBWAY: '#9333ea', METRO: '#9333ea', FERRY: '#0891b2',
+  RAIL: '#16a34a', REGIONAL_RAIL: '#16a34a', REGIONAL_FAST_RAIL: '#16a34a', SUBURBAN: '#16a34a',
+  HIGHSPEED_RAIL: '#be123c', LONG_DISTANCE: '#334155', NIGHT_RAIL: '#1e3a8a', WALK: '#64748b',
 };
 
 export function modeLabel(mode) {

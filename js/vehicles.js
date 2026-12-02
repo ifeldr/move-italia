@@ -544,12 +544,12 @@ function heading(v) {
   return b === null || b === 0 ? null : Math.round(b / 15) * 15; // 0 = spesso "sconosciuto" nei feed
 }
 
-const MODE_BG = { bus: '#f2b705', tram: '#c8102e', ferry: '#005daa', train: '#7c3aed', metro: '#6a1b9a', cable: '#5d4037', plane: '#455a64' };
+const MODE_BG = { bus: '#f97316', tram: '#e11d48', ferry: '#0891b2', train: '#16a34a', metro: '#9333ea', cable: '#78716c', plane: '#475569' };
 
 function icon(v) {
   const kind = kindOf(v.mode);
-  const bg = MODE_BG[kind] || '#f2b705';
-  const fg = kind === 'bus' ? '#0d1b2a' : '#ffffff';
+  const bg = MODE_BG[kind] || '#f97316';
+  const fg = '#ffffff';
   const h = heading(v);
   const dir = h === null ? '' : `<i class="vdir" style="color:${bg};transform:translate(-50%,-50%) rotate(${h}deg) translateY(-22px)"></i>`;
   const label = String(v.label || '').replace(/^(RV|REG|R|IC|ICN|FR|FA|FB|EC|EN|RJ)\s+(\d+)$/i, '$1 $2');
