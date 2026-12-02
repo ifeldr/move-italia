@@ -1356,7 +1356,20 @@ function viewDiag() {
     row(t('Mappa'), window.L ? `Leaflet ${L.version}` : t('libreria non caricata'), !!window.L);
     const skew = await syncClock();
     row(t('Orologio del dispositivo'), Math.abs(skew) < 5000 ? t('corretto') : t('sfasato di {s} secondi (corretto in automatico sulla mappa)', { s: Math.round(skew / 1000) }), Math.abs(skew) < 5000 ? true : null);
-    row(t('Proxy GPS'), VEHICLE_PROXY || t('non configurato: solo feed leggibili direttamente dal browser'), VEHICLE_PROXY ? null : null);
+    if (VEHICLE_PROXY) {
+      const ph = await timed(async () => {
+        const r = await fetch(`${VEHICLE_PROXY.replace(/\/$/, '')}/health`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json().catch(() => null);
+        if (!j || !Array.isArray(j.feeds)) throw new Error(t('risponde, ma non è il proxy di Move Italia'));
+        return j;
+      });
+      row(t('Proxy GPS'), ph.ok
+        ? t('{u} risponde ({n} feed attivi, {ms} ms)', { u: VEHICLE_PROXY, n: ph.r.feeds.length, ms: ph.ms })
+        : `${VEHICLE_PROXY}: ${ph.e.message === 'Failed to fetch' ? t('non raggiungibile o bloccato dal browser (CORS)') : ph.e.message}. ${t('Controlla che su Cloudflare la cartella del progetto sia «proxy» e che ALLOWED_ORIGINS contenga questo sito.')}`, ph.ok);
+    } else {
+      row(t('Proxy GPS'), t('non configurato: solo feed leggibili direttamente dal browser'));
+    }
     const gp = await timed(() => fetchGps([45.40, 12.15, 45.55, 12.40], signal()));
     row(t('Mezzi GPS a Venezia/Mestre'), gp.ok ? t('{n} mezzi, {ms} ms', { n: gp.r.length, ms: gp.ms }) : gp.e.message, gp.ok && gp.r.length > 0 ? true : null);
     if (gpsStatus.sources.length) {

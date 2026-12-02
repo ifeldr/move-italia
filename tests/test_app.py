@@ -112,6 +112,10 @@ def vehicle_feed(vehicles):
     return out
 
 
+def NO_PROXY(route):
+    route.fulfill(status=200, content_type="application/javascript", body="export const VEHICLE_PROXY = '';")
+
+
 FEED_HOSTS = ["https://tpl.actv.it/**", "https://percorsieorari.gtt.to.it/**", "https://romamobilita.it/**",
               "https://temporeale.cl.tep.pr.it/**", "https://regionetoscana.smartregion.toscana.it/**"]
 
@@ -178,6 +182,8 @@ def main():
         ctx.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=b"", content_type="image/png"))
         for host in FEED_HOSTS:  # di base i feed delle aziende "bloccano" il browser (CORS)
             ctx.route(host, lambda r: r.abort())
+        # I test non dipendono dal proxy reale configurato in js/config.js.
+        ctx.route("**/js/config.js", NO_PROXY)
         leaflet = None
         if os.environ.get("LEAFLET_DIR"):
             lf = pathlib.Path(os.environ["LEAFLET_DIR"])
@@ -291,6 +297,7 @@ def main():
         check("fermata in inglese", "Refresh" in pg.inner_text("main"))
 
         print("Mezzi con GPS (proxy simulato)")
+        ctx.unroute("**/js/config.js")
         ctx.route("**/js/config.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
                                                           body="export const VEHICLE_PROXY = 'https://proxy.test';"))
         now_s = NOW.timestamp()
@@ -319,6 +326,7 @@ def main():
         print("GPS letto direttamente dal browser (nessun proxy)")
         ctx2 = browser.new_context(viewport={"width": 420, "height": 900}, service_workers="block", timezone_id="Europe/Rome", locale="it-IT")
         ctx2.route("https://api.transitous.org/**", api)
+        ctx2.route("**/js/config.js", NO_PROXY)
         ctx2.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(status=200, body=b"", content_type="image/png"))
         if leaflet:
             ctx2.route("https://unpkg.com/**", leaflet)

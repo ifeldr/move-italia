@@ -125,7 +125,7 @@ export async function handle(request, env = {}, ctx = undefined) {
   const feeds = FEEDS.filter((f) => !disabled.has(f.id));
 
   if (url.pathname === '/health' || url.pathname === '/') {
-    return json({ ok: true, feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox })) }, 200, cors);
+    return json({ ok: true, app: 'move-italia-proxy', feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox })) }, 200, cors);
   }
   if (url.pathname !== '/vehicles') return json({ error: 'non trovato' }, 404, cors);
 
@@ -160,6 +160,15 @@ export async function handle(request, env = {}, ctx = undefined) {
   return json({ generated: Date.now(), sources, vehicles }, 200, cors);
 }
 
+/** Come handle(), ma un errore imprevisto diventa comunque una risposta JSON con le intestazioni CORS. */
+export async function safeHandle(request, env = {}, ctx = undefined) {
+  try {
+    return await handle(request, env, ctx);
+  } catch (e) {
+    return json({ error: `errore interno: ${e && e.message ? e.message : e}` }, 500, corsHeaders(request, env));
+  }
+}
+
 export default {
-  fetch: (request, env, ctx) => handle(request, env, ctx),
+  fetch: (request, env, ctx) => safeHandle(request, env, ctx),
 };

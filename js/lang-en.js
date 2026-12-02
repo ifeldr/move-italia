@@ -295,4 +295,8 @@ export const EN = {
   '{n} mezzi, {ms} ms': '{n} vehicles, {ms} ms',
   'non disponibile': 'not available',
   'in pausa fino alle {ora} dopo un errore': 'paused until {ora} after an error',
+  'risponde, ma non è il proxy di Move Italia': 'responds, but it is not the Move Italia proxy',
+  '{u} risponde ({n} feed attivi, {ms} ms)': '{u} is responding ({n} active feeds, {ms} ms)',
+  'non raggiungibile o bloccato dal browser (CORS)': 'unreachable or blocked by the browser (CORS)',
+  'Controlla che su Cloudflare la cartella del progetto sia «proxy» e che ALLOWED_ORIGINS contenga questo sito.': 'On Cloudflare, check that the project folder is “proxy” and that ALLOWED_ORIGINS includes this site.',
 };
