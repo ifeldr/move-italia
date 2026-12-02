@@ -406,7 +406,7 @@ export function fuse(trips, gps, t, trains = null) {
 
 /** Numero del treno dall'etichetta di Transitous ("RV 2215" -> "2215"). */
 export function trainNumber(label) {
-  const m = String(label || '').match(/(\d{2,5})\s*$/);
+  const m = String(label || '').match(/(?:^|\D)(\d{3,5})\s*$/);
   return m ? m[1] : null;
 }
 

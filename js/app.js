@@ -714,7 +714,7 @@ function viewTrip(tripId, params) {
         changed = true;
       }
       if (VEHICLE_PROXY && RAIL_MODES.has(leg.mode)) {
-        const num = trainNumber(leg.tripShortName || leg.displayName || leg.routeShortName);
+        const num = trainNumber(leg.displayName) || trainNumber(leg.tripShortName) || trainNumber(leg.routeShortName);
         if (num) { trainInfo = (await fetchTrains([num], signal())).get(num) || null; changed = true; }
       }
     } catch (e) { if (isAbort(e)) return; }
@@ -1429,7 +1429,8 @@ function viewDiag() {
       if (VEHICLE_PROXY) {
         const RAIL = ['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
         const railOf = (list) => list.filter((x) => RAIL.includes(x.mode) && !x.cancelled)
-          .map((x) => trainNumber(x.tripShortName || x.displayName || x.routeShortName)).filter(Boolean)[0];
+          .map((x) => ({ x, n: trainNumber(x.displayName) || trainNumber(x.tripShortName) || trainNumber(x.routeShortName) }))
+          .find((r) => r.n);
         let rail = railOf(items);
         if (!rail) {
           // La fermata trovata può essere quella dei battelli: prova la stazione di Mestre.
@@ -1439,9 +1440,15 @@ function viewDiag() {
           } catch { /* nessun treno */ }
         }
         if (rail) {
-          const tr = await timed(() => fetchTrains([rail], signal()));
-          const info = tr.ok ? tr.r.get(rail) : null;
-          row(t('Treni (ViaggiaTreno)'), info ? t('{n}: ritardo {r} min, ultimo rilevamento {s}', { n: rail, r: info.ritardo, s: info.ultimo ? info.ultimo.stazione : '—' }) : (tr.ok ? `${rail}: ${t('non disponibili')}` : tr.e.message), info ? true : null);
+          const x = rail.x;
+          const desc = `${rail.n} [${[x.displayName, x.tripShortName, x.routeShortName, x.agencyName].filter(Boolean).join(' / ')}]`;
+          // Chiamata diretta al proxy per vedere anche l'eventuale errore di ViaggiaTreno.
+          const tr = await timed(async () => (await fetch(`${VEHICLE_PROXY.replace(/\/$/, '')}/trains?numbers=${rail.n}`, { cache: 'no-store' })).json());
+          const info = tr.ok && tr.r.trains ? tr.r.trains[rail.n] : null;
+          const err = tr.ok ? (tr.r.errors && tr.r.errors[rail.n]) || t('treno non trovato su ViaggiaTreno') : tr.e.message;
+          row(t('Treni (ViaggiaTreno)'), info
+            ? t('{n}: ritardo {r} min, ultimo rilevamento {s}', { n: desc, r: info.ritardo, s: info.ultimo ? info.ultimo.stazione : '—' })
+            : `${desc}: ${err}`, info ? true : false);
         } else row(t('Treni (ViaggiaTreno)'), t('nessun treno da controllare'));
       }
     }
