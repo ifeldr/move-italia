@@ -3,7 +3,7 @@ import * as api from './api.js';
 import { esc, h, fmtTime, decodePolyline, store, debounce, getPosition } from './util.js';
 import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
 import { t, tn } from './i18n.js';
-import { stopIcon, pictogram } from './icons.js';
+import { stopIcon, pictogram, uiIcon } from './icons.js';
 import { VEHICLE_PROXY } from './config.js';
 import {
   buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber, onViaggiaTreno,
@@ -32,18 +32,18 @@ function hex(c) {
 export function viewMap({ main, signal, addTimer, makeMap }) {
   document.title = `${t('Mappa')} – Move Italia`;
   const prefs = store.get('mappa-opzioni', { stops: true, lines: true, vehicles: true, onlyRt: false });
+  const chip = (id, on, icon, label) => `<label class="mchip${on ? ' on' : ''}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} hidden>${uiIcon(icon, 16)} ${esc(label)}</label>`;
   main.innerHTML = `
     <section class="map-page">
       <div class="map full" id="bigmap"></div>
-      <details class="map-panel card" ${window.innerWidth > 700 ? 'open' : ''}>
-        <summary>${esc(t('Livelli'))} <span class="map-status muted" id="status"></span></summary>
-        <label><input type="checkbox" id="optStops" ${prefs.stops ? 'checked' : ''}> ${esc(t('Fermate'))}</label>
-        <label><input type="checkbox" id="optLines" ${prefs.lines ? 'checked' : ''}> ${esc(t('Linee'))}</label>
-        <label><input type="checkbox" id="optVeh" ${prefs.vehicles ? 'checked' : ''}> ${esc(t('Mezzi'))}</label>
-        <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> ${esc(t('Solo tempo reale'))}</label>
-        <button class="btn small secondary" id="locate" type="button">◎ ${esc(t('Vicino a me'))}</button>
-      </details>
-      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">${pictogram('bus', 11)} 12</span> GPS · ` : ''}<span class="veh-demo rt">${pictogram('train', 11)} RV</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">${pictogram('bus', 11)} 12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
+      <div class="map-chips">
+        ${chip('optVeh', prefs.vehicles, 'vehicles', t('Mezzi'))}
+        ${chip('optStops', prefs.stops, 'stops', t('Fermate'))}
+        ${chip('optLines', prefs.lines, 'lines', t('Linee'))}
+        ${chip('optRt', prefs.onlyRt, 'clock', t('Solo tempo reale'))}
+      </div>
+      <button class="locate-btn" id="locate" type="button" title="${esc(t('Vicino a me'))}" aria-label="${esc(t('Vicino a me'))}">${uiIcon('locate', 22)}</button>
+      <div class="map-headbar"><span class="pill"><i></i><span id="status">${esc(t('Caricamento…'))}</span></span></div>
     </section>`;
 
   const statusEl = main.querySelector('#status');
@@ -75,7 +75,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   const status = {};
   const setStatus = (key, text) => {
     status[key] = text;
-    statusEl.textContent = Object.values(status).filter(Boolean).join(' · ');
+    statusEl.textContent = Object.values(status).filter(Boolean).join(' · ') || t('Mappa live');
   };
 
   let reqCtrl = { stops: null, lines: null, trips: null };
@@ -103,7 +103,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         const key = `${s.name}|${s.lat.toFixed(4)}|${s.lon.toFixed(4)}`;
         if (!id || seen.has(key)) continue;
         seen.add(key);
-        const m = L.marker([s.lat, s.lon], { icon: stopIcon(s), keyboard: false }).addTo(stopLayer);
+        const m = L.marker([s.lat, s.lon], { icon: stopIcon(s, map.getZoom() >= 16), keyboard: false }).addTo(stopLayer);
         m.bindTooltip(s.name);
         m.bindPopup(() => stopPopup(id, s.name), { maxWidth: 280 });
       }
@@ -258,7 +258,9 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   }, 400);
   map.on('moveend', reload);
 
-  main.querySelector('.map-panel').addEventListener('change', () => {
+  main.querySelector('.map-chips').addEventListener('change', (e) => {
+    const lab = e.target.closest('.mchip');
+    if (lab) lab.classList.toggle('on', e.target.checked);
     store.set('mappa-opzioni', opts());
     reload();
   });

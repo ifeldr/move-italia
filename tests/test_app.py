@@ -274,7 +274,7 @@ def main():
         print("Mappa, copertura, scioperi, diagnostica")
         pg.goto(BASE + "#/mappa")
         pg.wait_for_selector("#bigmap")
-        check("pagina mappa", pg.locator(".map-panel").count() == 1)
+        check("pagina mappa", pg.locator(".map-chips").count() == 1)
         pg.goto(BASE + "#/copertura")
         pg.wait_for_selector(".cov-row")
         check("copertura per regione", pg.locator(".cov-row").count() == 20)
@@ -324,7 +324,7 @@ def main():
         check("conteggio GPS", "GPS" in pg2.inner_text("#lineCount"))
         pg2.evaluate("localStorage.setItem('mappa-vista', JSON.stringify({center:[45.465,12.25], zoom:14}))")
         pg2.goto(BASE + "#/mappa")
-        pg2.wait_for_selector(".leaflet-marker-icon.veh.gps", timeout=10000)
+        pg2.wait_for_selector(".leaflet-marker-icon.veh.gps", timeout=10000, state="attached")
         check("mezzi GPS sulla mappa", pg2.locator(".leaflet-marker-icon.veh.gps").count() == 2)
         gps_calls = [c for c in proxy_calls if "/vehicles" in c]
         check("al proxy solo i feed non leggibili dal browser", gps_calls and "feeds=actv-bus" in gps_calls[-1], str(gps_calls[-1:]))

@@ -42,16 +42,41 @@ export function stopKind(stop) {
 }
 
 /** Icona Leaflet di una fermata. big = stazioni e nodi importanti. */
-export function stopIcon(stop) {
+export function stopIcon(stop, withLabel = false) {
   const kind = stopKind(stop);
   const big = kind === 'train' || kind === 'metro' || (stop.importance || 0) > 0.5;
   const s = big ? 24 : 20;
+  const esc = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return L.divIcon({
     className: 'stop-ico',
-    html: `<span class="stop-pin k-${kind}${big ? ' big' : ''}">${pictogram(kind, big ? 15 : 12)}</span>`,
+    html: `<span class="stop-pin k-${kind}${big ? ' big' : ''}">${pictogram(kind, big ? 15 : 12)}</span>${withLabel ? `<span class="stop-label">${esc(stop.name)}</span>` : ''}`,
     iconSize: [s, s],
     iconAnchor: [s / 2, s / 2],
     tooltipAnchor: [s / 2, 0],
     popupAnchor: [0, -s / 2],
   });
+}
+
+// Icone dell'interfaccia (tratto, 24x24).
+const UI = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  route: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  heart: '<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z" fill="currentColor"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  locate: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+  near: '<path d="M3 11 21 3l-8 18-2-8z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  vehicles: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 20l1.5-3M16 20l-1.5-3"/>',
+  stops: '<rect x="7" y="3" width="10" height="11" rx="2"/><path d="M12 14v7"/>',
+  lines: '<path d="M4 18c4 0 4-12 8-12s4 12 8 12"/>',
+};
+
+export function uiIcon(name, size = 20) {
+  return `<svg class="ui-ico" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[name] || ''}</svg>`;
 }

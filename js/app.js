@@ -16,7 +16,7 @@ import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
 import { addBaseLayer, STYLES, getStyleChoice, setStyleChoice, basemapInfo } from './basemap.js';
-import { stopIcon } from './icons.js';
+import { stopIcon, uiIcon } from './icons.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -214,44 +214,66 @@ async function strikeBanner(el) {
     const oggi = data.scioperi.filter((s) => s.dal <= d && s.al >= d);
     if (!oggi.length) return;
     const naz = oggi.filter((s) => /nazional/i.test(s.ambito)).length;
-    el.innerHTML = `<a class="banner" href="#/scioperi">⚠ ${esc(tn(oggi.length, 'Oggi è previsto 1 sciopero nei trasporti', 'Oggi sono previsti {n} scioperi nei trasporti'))}${naz ? ` (${esc(tn(naz, '1 nazionale', '{n} nazionali'))})` : ''}. ${esc(t('Dettagli'))} ›</a>`;
+    el.innerHTML = `<a class="alert-row danger" href="#/scioperi">
+      <span class="ar-ico">${uiIcon('flag')}</span>
+      <span class="ar-text"><b>${esc(tn(oggi.length, 'Oggi è previsto 1 sciopero nei trasporti', 'Oggi sono previsti {n} scioperi nei trasporti'))}</b>
+        <small>${naz ? `${esc(tn(naz, '1 nazionale', '{n} nazionali'))} · ` : ''}${esc(t('Guarda cosa cambia'))}</small></span>
+      <span class="chev">›</span></a>`;
   } catch { /* nessun banner */ }
 }
 
 function viewHome() {
   document.title = `Move Italia – ${t('orari e partenze')}`;
   main.innerHTML = `
-    <div id="strike"></div>
-    <section class="card">
-      <h1>${esc(t('Partenze in tempo reale'))}</h1>
-      <p class="hint">${esc(t('Cerca una fermata, una stazione o un approdo in tutta Italia.'))}</p>
+    <section class="hero">
+      <h1>${esc(t('Dove vuoi andare?'))}</h1>
+      <p class="hero-sub"><i></i>${esc(t('Partenze in tempo reale in tutta Italia'))}</p>
       <div id="search"></div>
-      <button class="btn secondary" id="near">◎ ${esc(t('Fermate vicino a me'))}</button>
-      <div id="nearList"></div>
     </section>
-    <section class="card" id="favBox"></section>
-    <section class="card" id="recBox"></section>
-    <section class="card links">
-      <a href="#/copertura">🗺 ${esc(t('Dove funziona: copertura per regione'))} ›</a>
-    </section>`;
+    <div class="cta-row">
+      <a class="cta" href="#/percorso">${uiIcon('route', 18)} ${esc(t('Cerca percorso'))}</a>
+      <a class="cta primary" href="#/mappa">${uiIcon('pin', 18)} ${esc(t('Mappa live'))}</a>
+    </div>
+    <div id="strike"></div>
+    <button class="alert-row" id="near" type="button">
+      <span class="ar-ico">${uiIcon('near')}</span>
+      <span class="ar-text"><b>${esc(t('Fermate vicino a me'))}</b><small>${esc(t('Usa la posizione del dispositivo'))}</small></span>
+      <span class="chev">›</span>
+    </button>
+    <div id="nearList"></div>
+    <div class="home-grid">
+      <div>
+        <h2 class="sec-title">${uiIcon('heart', 18)} ${esc(t('Le mie fermate'))}</h2>
+        <div id="favBox"></div>
+      </div>
+      <div id="recWrap">
+        <h2 class="sec-title teal">${uiIcon('clock', 18)} ${esc(t('Recenti'))}</h2>
+        <section class="card" id="recBox"></section>
+      </div>
+    </div>
+    <a class="alert-row info" href="#/copertura">
+      <span class="ar-ico">${uiIcon('map')}</span>
+      <span class="ar-text"><b>${esc(t('Dove funziona'))}</b><small>${esc(t('Copertura per regione'))}</small></span>
+      <span class="chev">›</span>
+    </a>`;
 
   strikeBanner(main.querySelector('#strike'));
   placeInput(main.querySelector('#search'), {
-    placeholder: t('Es. Venezia Mestre, Duomo, Termini…'),
+    placeholder: t('Cerca fermata, stazione o approdo'),
     stopsOnly: true,
     onPick: (p) => { location.hash = stopHref({ id: p.id, name: p.name }); },
   }).focus();
 
   const fav = favs();
-  main.querySelector('#favBox').innerHTML = `<h2>${esc(t('Preferiti'))}</h2>${fav.length
-    ? `<div class="list">${fav.map((s, i) => favRow(s, i)).join('')}</div>`
-    : `<p class="hint">${esc(t('Apri una fermata e tocca ☆ per aggiungerla qui. Se filtri una linea, salvi solo quella.'))}</p>`}`;
+  main.querySelector('#favBox').innerHTML = fav.length
+    ? fav.map((s, i) => favRow(s, i)).join('')
+    : `<section class="card"><p class="hint">${esc(t('Apri una fermata e tocca ☆ per aggiungerla qui. Se filtri una linea, salvi solo quella.'))}</p></section>`;
 
   const favIds = new Set(fav.filter((f) => !f.line).map((f) => f.id));
   const rec = store.get('recenti', []).filter((r) => !favIds.has(r.id));
   const recBox = main.querySelector('#recBox');
-  if (rec.length) recBox.innerHTML = `<h2>${esc(t('Recenti'))}</h2><div class="list">${rec.map((s) => stopLink(s)).join('')}</div>`;
-  else recBox.remove();
+  if (rec.length) recBox.innerHTML = `<div class="list">${rec.map((s) => stopLink(s)).join('')}</div>`;
+  else main.querySelector('#recWrap').remove();
 
   main.querySelector('#near').addEventListener('click', () => nearby(main.querySelector('#nearList')));
   if (fav.length) {
@@ -263,11 +285,11 @@ function viewHome() {
 const FAV_LIVE_MAX = 8; // oltre questo numero i preferiti non vengono aggiornati in automatico
 
 function favRow(s, i) {
-  const sub = s.line ? `<small class="muted">${esc(t('linea'))} ${esc(s.line)}${s.dir ? ` → ${esc(s.dir)}` : ''}</small>` : '';
-  return `<a class="row fav-row" href="${stopHref(s)}">
-    <span class="row-main">${esc(s.name)}${sub}
-      ${i < FAV_LIVE_MAX ? `<span class="fav-next" data-i="${i}"><small class="muted">…</small></span>` : ''}</span>
-    <span class="chev">›</span></a>`;
+  const sub = s.line ? `<small>${esc(t('linea'))} ${esc(s.line)}${s.dir ? ` → ${esc(s.dir)}` : ''}</small>` : '';
+  return `<section class="card fav-card">
+    <a class="fav-head" href="${stopHref(s)}"><span>${esc(s.name)} ${sub}</span><span class="chev">›</span></a>
+    ${i < FAV_LIVE_MAX ? `<div class="fav-next" data-i="${i}"><small class="muted">…</small></div>` : ''}
+  </section>`;
 }
 
 function nextChip(st) {
@@ -339,7 +361,7 @@ function viewStop(stopId, params) {
     <div id="strikeBox"></div>
     <section class="card">
       <div class="head">
-        <h1 id="stopName">${esc(name)}</h1>
+        <div class="stop-head"><span class="sh-ico">${uiIcon('pin', 22)}</span><h1 id="stopName">${esc(name)}</h1></div>
         <button class="icon-btn star" id="fav" aria-label="${esc(t('Preferito'))}">☆</button>
       </div>
       <div class="toolbar">
@@ -409,16 +431,26 @@ function viewStop(stopId, params) {
     const cancelled = st.cancelled || st.tripCancelled;
     const g = !cancelled && gpsEta.get(st.tripId);
     if (g && g.passed) return '';
-    const mins = g ? Math.round((g.eta - clock()) / 60000) : minutesUntil(st.place.departure || st.place.scheduledDeparture);
-    const soon = !cancelled && mins >= 0 && mins < 60 ? `<span class="soon">${mins <= 0 ? esc(t('ora')) : `${mins} min`}</span>` : '';
-    const day = sameDay(st.place.scheduledDeparture || st.place.departure, Date.now()) ? ''
-      : `<span class="muted">${esc(fmtDate(st.place.scheduledDeparture || st.place.departure))}</span>`;
+    const sched = st.place.scheduledDeparture || st.place.departure;
+    const when = g ? new Date(g.eta).toISOString() : (st.place.departure || sched);
+    const mins = Math.round((new Date(when) - clock()) / 60000);
+    const delay = g ? g.delayMin : (st.realTime ? Math.round((new Date(st.place.departure) - new Date(st.place.scheduledDeparture)) / 60000) : 0);
+    let state; let cls;
+    if (cancelled) { state = t('Soppressa'); cls = 'bad'; }
+    else if (g) { state = delay > 0 ? `GPS +${delay}′` : `GPS · ${t('in orario')}`; cls = delay >= 3 ? 'late' : 'gps'; }
+    else if (st.realTime) { state = delay > 0 ? t('+{n}′ di ritardo', { n: delay }) : t('In tempo reale'); cls = delay >= 3 ? 'late' : 'rt'; }
+    else { state = t('Programmato'); cls = ''; }
+    const big = cancelled ? `<span class="mins gone">${esc(fmtTime(sched))}</span>`
+      : mins <= 0 ? `<span class="mins ${cls}">${esc(t('ora'))}</span>`
+        : mins < 60 ? `<span class="mins ${cls}">${mins}<small>min</small></span>`
+          : `<span class="mins ${cls}">${esc(fmtTime(when))}</span>`;
+    const day = sameDay(sched, Date.now()) ? '' : ` · ${esc(fmtDate(sched))}`;
+    const track = st.place.track || st.place.scheduledTrack;
     return `<a class="dep${cancelled ? ' is-cancelled' : ''}" href="#/corsa/${encodeURIComponent(st.tripId)}?da=${encodeURIComponent(st.place.stopId || stopId)}">
-      <div class="dep-time">${g ? gpsCell(st, g) : timeCell(st.place, 'departure', { realTime: st.realTime, cancelled })}${day}</div>
       <div class="dep-line">${lineBadge(st)}</div>
-      <div class="dep-dest"><span class="dest">${esc(dirOf(st))}</span>
-        <small class="muted">${esc(st.agencyName || modeLabel(st.mode))} · ${g ? `<span class="live gpslive">● ${esc(t('posizione GPS'))}</span>` : st.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('programmato'))}</small></div>
-      <div class="dep-side">${soon}${trackOf(st.place)}</div>
+      <div class="dep-main"><span class="dest">${esc(dirOf(st))}</span>
+        <small>${esc(t('Orario ufficiale'))} ${esc(fmtTime(sched))}${day}${track ? ` · ${esc(t('Bin.'))} ${esc(track)}` : ''} · ${esc(st.agencyName || modeLabel(st.mode))}</small></div>
+      <div class="dep-right">${big}<span class="dep-state ${cls}">${esc(state)}</span></div>
     </a>`;
   };
 
@@ -983,8 +1015,8 @@ function viewPlan(params) {
   document.title = `${t('Percorso')} – Move Italia`;
   const opts = { ...DEFAULT_OPTS, ...(parseJson(params.get('o')) || store.get('percorso-opzioni', {})) };
   main.innerHTML = `
+    <section class="page-head"><h1>${esc(t('Calcola percorso'))}</h1><p>${esc(t('Da fermate, indirizzi o dalla tua posizione'))}</p></section>
     <section class="card">
-      <h1>${esc(t('Calcola percorso'))}</h1>
       <form id="planForm" class="plan-form">
         <div id="from"></div>
         <button type="button" class="icon-btn swap" id="swap" title="${esc(t('Inverti partenza e arrivo'))}" aria-label="${esc(t('Inverti partenza e arrivo'))}">⇅</button>
@@ -1269,8 +1301,8 @@ function itineraryCard(it, ctx = { from: '', to: '' }) {
 
 async function viewStrikes() {
   document.title = `${t('Scioperi')} – Move Italia`;
-  main.innerHTML = `<section class="card">
-      <h1>${esc(t('Scioperi nei trasporti'))}</h1>
+  main.innerHTML = `<section class="page-head"><h1>${esc(t('Scioperi nei trasporti'))}</h1></section>
+    <section class="card">
       <p class="hint">${esc(t('Fonte: calendario della Commissione di Garanzia Scioperi (CGSSE), tramite i dati aperti di onData.'))}</p>
       <input type="search" id="q" placeholder="${esc(t('Filtra per città, azienda, settore…'))}" aria-label="${esc(t('Filtra scioperi'))}">
       <div class="filters" id="filters"></div>
@@ -1334,8 +1366,8 @@ const regId = (n) => `reg-${n.replace(/\W+/g, '-')}`;
 
 async function viewCoverage() {
   document.title = `${t('Copertura')} – Move Italia`;
-  main.innerHTML = `<section class="card">
-      <h1>${esc(t('Dove funziona'))}</h1>
+  main.innerHTML = `<section class="page-head"><h1>${esc(t('Dove funziona'))}</h1></section>
+    <section class="card">
       <p class="hint">${esc(t('Aziende di trasporto presenti in Transitous, per regione. I treni Trenitalia, con tempo reale, sono disponibili in tutta Italia.'))}</p>
       <div class="legend">${Object.values(COVER).map((c) => `<span><i style="background:${c.color}"></i>${esc(t(c.label))}</span>`).join('')}</div>
     </section>
@@ -1390,8 +1422,8 @@ async function viewCoverage() {
 
 function viewDiag() {
   document.title = `${t('Diagnostica')} – Move Italia`;
-  main.innerHTML = `<section class="card">
-      <h1>${esc(t('Diagnostica'))}</h1>
+  main.innerHTML = `<section class="page-head"><h1>${esc(t('Diagnostica'))}</h1></section>
+    <section class="card">
       <p class="hint">${esc(t('Controlli rapidi per capire se il problema è del server, della rete o del browser.'))}</p>
       <table class="diag" id="diag"><tbody></tbody></table>
       <div class="toolbar">
@@ -1515,15 +1547,16 @@ function viewDiag() {
 function viewInfo() {
   document.title = `${t('Info')} – Move Italia`;
   const it = lang === 'it';
-  main.innerHTML = `<section class="card">
-    <h1>${esc(t('Lingua'))}</h1>
+  main.innerHTML = `<section class="page-head"><h1>${esc(t('Informazioni'))}</h1><p>Move Italia · ${esc(t('non ufficiale'))}</p></section>
+  <section class="card">
+    <h2>${esc(t('Lingua'))}</h2>
     <div class="toolbar">
       <button class="btn small ${it ? '' : 'secondary'}" data-lang="it">Italiano</button>
       <button class="btn small ${it ? 'secondary' : ''}" data-lang="en">English</button>
     </div>
   </section>
   <section class="card">
-    <h1>${esc(t('Stile della mappa'))}</h1>
+    <h2>${esc(t('Stile della mappa'))}</h2>
     <select id="mapStyle" aria-label="${esc(t('Stile della mappa'))}">
       <option value="auto">${esc(t('Automatico (chiaro o scuro come il dispositivo)'))}</option>
       ${Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${esc(t(v.name))}</option>`).join('')}
@@ -1531,7 +1564,6 @@ function viewInfo() {
     <p class="hint">${esc(t('Mappe vettoriali di OpenFreeMap: gratuite, senza registrazione e senza limiti di visualizzazioni.'))}</p>
   </section>
   <section class="card prose">
-    <h1>${esc(t('Informazioni'))}</h1>
     ${it ? `<p><b>Move Italia</b> è un progetto personale, gratuito e open source per consultare partenze, corse e percorsi
     del trasporto pubblico in Italia. <b>Non è un'app ufficiale</b> di nessuna azienda di trasporto: per informazioni
     vincolanti fanno fede i canali ufficiali degli operatori.</p>` : `<p><b>Move Italia</b> is a free, open-source personal project to check departures, trips and journeys
@@ -1579,7 +1611,7 @@ function route() {
   const parts = path.split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const section = parts[0] || '';
 
-  document.querySelectorAll('nav.tabs a').forEach((a) => {
+  document.querySelectorAll('nav.tabs a:not(.nav-brand)').forEach((a) => {
     const target = a.getAttribute('href').replace(/^#\/?/, '');
     const on = target === section || (target === '' && ['fermata', 'corsa', 'tabellone', 'linea'].includes(section))
       || (target === 'info' && ['diagnostica', 'copertura'].includes(section));

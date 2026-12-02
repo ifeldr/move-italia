@@ -71,7 +71,9 @@ export function strikeNotice(list) {
   if (!list.length) return '';
   const today = isoDay(0);
   const day = (d) => (d === today ? t('oggi') : new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short' }));
-  return `<a class="banner" href="#/scioperi">⚠ ${esc(list.length === 1 ? t('Sciopero che può interessare questa fermata:') : t('Scioperi che possono interessare questa fermata:'))}
-    <ul>${list.slice(0, 4).map((s) => `<li><b>${esc(day(s.dal))}</b> – ${esc(s.azienda || s.settore)} (${esc(s.ambito)})${s.modalita ? `, ${esc(s.modalita)}` : ''}</li>`).join('')}</ul>
-    <span class="small-link">${esc(t('Tutti gli scioperi'))} ›</span></a>`;
+  return `<a class="alert-row danger strike-alert" href="#/scioperi">
+    <span class="ar-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span>
+    <span class="ar-text"><b>${esc(list.length === 1 ? t('Sciopero che può interessare questa fermata:') : t('Scioperi che possono interessare questa fermata:'))}</b>
+      ${list.slice(0, 3).map((s) => `<small><b>${esc(day(s.dal))}</b> · ${esc(s.azienda || s.settore)} (${esc(s.ambito)})${s.modalita ? ` · ${esc(s.modalita)}` : ''}</small>`).join('')}</span>
+    <span class="chev">›</span></a>`;
 }
