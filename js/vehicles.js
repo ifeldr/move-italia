@@ -296,33 +296,77 @@ function matchGps(index, tripId) {
  * { id, pos, label, mode, routeColor, source: 'gps'|'rt'|'sched', tripId, info }
  */
 export function fuse(trips, gps, t) {
-  const index = gpsIndex(gps);
+  // Solo mezzi in servizio: senza corsa assegnata sono in deposito o fuori servizio
+  // (nei dati ACTV sono decine, fermi nelle rimesse) e confonderebbero la mappa.
+  const live = gps.filter((g) => g.tripId && t - g.ts * 1000 < GPS_MAX_AGE);
+  const index = gpsIndex(live);
   const used = new Set();
   const out = [];
+  const pending = []; // corse senza GPS abbinato per codice: candidate all'abbinamento per vicinanza
+
+  const withGps = (tr, est, g) => {
+    used.add(g);
+    // Aggancia il GPS al percorso se è vicino (elimina lo "sbandamento" del segnale).
+    let pos = [g.lat, g.lon];
+    const s = est ? est.seg : tr.segs[0];
+    if (s) {
+      const sn = snap(s.pts, s.cum, pos);
+      if (sn.meters < 120) pos = sn.pt;
+    }
+    return { id: tr.id, pos, label: tr.label, mode: tr.mode, routeColor: tr.routeColor, source: 'gps', tripId: tr.tripId, gps: g, est };
+  };
+
   for (const tr of trips.values()) {
     const est = estimate(tr, t);
     const g = matchGps(index, tr.tripId);
-    const fresh = g && t - g.ts * 1000 < GPS_MAX_AGE;
-    if (fresh) {
-      used.add(g);
-      // Aggancia il GPS al percorso se è vicino (elimina lo "sbandamento" del segnale).
-      let pos = [g.lat, g.lon];
-      const s = est ? est.seg : tr.segs[0];
-      if (s) {
-        const sn = snap(s.pts, s.cum, pos);
-        if (sn.meters < 120) pos = sn.pt;
-      }
-      out.push({ id: tr.id, pos, label: tr.label, mode: tr.mode, routeColor: tr.routeColor, source: 'gps', tripId: tr.tripId, gps: g, est });
-    } else if (est) {
-      out.push({ id: tr.id, pos: est.pos, label: tr.label, mode: tr.mode, routeColor: tr.routeColor, source: tr.realTime ? 'rt' : 'sched', tripId: tr.tripId, est });
+    if (g && !used.has(g)) out.push(withGps(tr, est, g));
+    else if (est) pending.push({ tr, est });
+  }
+
+  // Secondo passaggio: se i codici delle corse non coincidono (Transitous può riceverli da un'altra fonte),
+  // abbina per linea e vicinanza. Coppie più vicine prima, massimo 500 m.
+  const free = live.filter((g) => !used.has(g) && gpsLine(g));
+  const pairs = [];
+  for (const p of pending) {
+    const line = normLine(p.tr.label);
+    if (!line) continue;
+    for (const g of free) {
+      if (normLine(gpsLine(g)) !== line) continue;
+      const d = meters(p.est.pos, [g.lat, g.lon]);
+      if (d < 500) pairs.push({ p, g, d });
     }
   }
-  // Veicoli GPS che Transitous non conosce (o fuori dalla finestra): mostrati comunque.
-  for (const g of gps) {
-    if (used.has(g) || t - g.ts * 1000 > GPS_MAX_AGE) continue;
-    out.push({ id: `gps:${g.src}:${g.vehicleId || g.tripId}`, pos: [g.lat, g.lon], label: g.label || g.routeId || '', mode: 'BUS', routeColor: null, source: 'gps', gps: g, tripId: null });
+  pairs.sort((x, y) => x.d - y.d);
+  const done = new Set();
+  for (const { p, g } of pairs) {
+    if (done.has(p) || used.has(g)) continue;
+    done.add(p);
+    out.push(withGps(p.tr, p.est, g));
+  }
+  for (const p of pending) {
+    if (done.has(p)) continue;
+    out.push({ id: p.tr.id, pos: p.est.pos, label: p.tr.label, mode: p.tr.mode, routeColor: p.tr.routeColor, source: p.tr.realTime ? 'rt' : 'sched', tripId: p.tr.tripId, est: p.est });
+  }
+
+  // Mezzi in servizio che Transitous non conosce: mostrati comunque, con il numero di linea.
+  for (const g of live) {
+    if (used.has(g)) continue;
+    out.push({ id: `gps:${g.src}:${g.vehicleId || g.tripId}`, pos: [g.lat, g.lon], label: gpsLine(g) || '', mode: g.src === 'actv-nav' ? 'FERRY' : 'BUS', routeColor: null, source: 'gps', gps: g, tripId: null });
   }
   return out;
+}
+
+/** Linea dal route_id GTFS: "4L_UM" -> "4L", "T1_UM" -> "T1", "4.1_UN" -> "4.1", "53E_ES" -> "53E". */
+export function gpsLine(g) {
+  if (!g.routeId) return '';
+  return g.routeId.replace(/_[A-Z]{1,3}$/, '');
+}
+
+const normLine = (x) => String(x || '').trim().toUpperCase().replace(/\s+/g, '');
+
+function meters(a, b) {
+  const kx = Math.cos((a[0] * Math.PI) / 180);
+  return Math.hypot((b[1] - a[1]) * kx, b[0] - a[0]) * 111320;
 }
 
 // ------------------------------------------------------------------ livello Leaflet con animazione fluida

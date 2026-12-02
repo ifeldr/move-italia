@@ -71,4 +71,28 @@ assert.ok(!list.some((v) => v.label === '8'), 'GPS vecchio scartato');
 
 // Senza GPS: stima con fonte "rt".
 assert.equal(fuse(trips, [], T0 + 60000)[0].source, 'rt');
+
+// --- dati nel formato reale di ACTV (tripId con underscore, route_id con suffisso, mezzi in deposito)
+const actvSeg = (tripId, label, from, to) => ({ ...seg(from, to, 0, 120, 5), trips: [{ tripId, displayName: label }] });
+const trips2 = buildTrips([
+  actvSeg('20261202_10:00_it-ACTV_AUT_ACTV_798_23811', '4L', A, B), // stesso codice del GPS
+  actvSeg('20261202_10:00_it-busone_999999', '7', A, B), // codice diverso: abbinamento per linea e vicinanza
+]);
+const gps2 = [
+  { src: 'actv-bus', tripId: 'AUT_ACTV_798_23811', routeId: '4L_UM', vehicleId: '33773', label: '587', lat: 45.0, lon: 12.004, ts: nowS - 5 },
+  { src: 'actv-bus', tripId: 'AUT_ACTV_798_22503', routeId: '7E_EN', vehicleId: '1', label: '645', lat: 45.0, lon: 12.0058, ts: nowS - 5 },
+  { src: 'actv-bus', tripId: 'AUT_ACTV_798_11111', routeId: '7_UM', vehicleId: '2', label: '646', lat: 45.0, lon: 12.0062, ts: nowS - 5 },
+  { src: 'actv-bus', tripId: 'AUT_ACTV_798_20023', routeId: 'T1_UM', vehicleId: '33631', label: 'TRAM_18', lat: 45.3, lon: 12.3, ts: nowS - 5 },
+  { src: 'actv-bus', tripId: null, routeId: null, vehicleId: '33532', label: '14', lat: 45.486, lon: 12.272, ts: nowS - 5 }, // deposito
+];
+const l2 = fuse(trips2, gps2, T0 + 60000);
+const byLabel = (x) => l2.find((v) => v.label === x);
+assert.equal(byLabel('4L').source, 'gps', 'abbinato per codice di corsa');
+assert.equal(byLabel('4L').gps.vehicleId, '33773');
+assert.equal(byLabel('7').source, 'gps', 'abbinato per linea e vicinanza');
+assert.equal(byLabel('7').gps.vehicleId, '2', 'non confonde la linea 7 con la 7E');
+assert.ok(byLabel('T1') && byLabel('T1').tripId === null, 'mezzo non noto a Transitous: etichetta dalla linea');
+assert.ok(byLabel('7E'), 'linea 7E mostrata a parte');
+assert.ok(!l2.some((v) => v.gps && v.gps.vehicleId === '33532'), 'mezzi in deposito nascosti');
+assert.ok(!l2.some((v) => v.label === '587' || v.label === 'TRAM_18'), 'mai il numero di flotta come etichetta');
 console.log('Tutti i test dei mezzi superati');
