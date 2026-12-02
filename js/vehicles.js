@@ -8,6 +8,7 @@ import { decodePolyline, esc, legPoints } from './util.js';
 import { VEHICLE_PROXY } from './config.js';
 import { FEEDS, decodeVehiclePositions, intersects, vehiclesInBox } from '../proxy/gtfsrt.js';
 import { lineColors } from './ui.js';
+import { kindOf, pictogram } from './icons.js';
 
 // ------------------------------------------------------------------ orologio
 // Se l'orologio del dispositivo è sbagliato, i mezzi finiscono nel posto sbagliato:
@@ -105,6 +106,36 @@ function travelled(f, mode) {
   if (f < a) return (k * f * f) / (2 * a);
   if (f > 1 - a) return 1 - (k * (1 - f) * (1 - f)) / (2 * a);
   return k * (f - a / 2);
+}
+
+/** Inverso di travelled(): frazione di tempo dato lo spazio percorso. */
+function timeFraction(d, mode) {
+  const a = RAIL.has(mode) ? 0.25 : 0.18;
+  const k = 1 / (1 - a);
+  if (d <= 0) return 0;
+  if (d >= 1) return 1;
+  if (d < (k * a) / 2) return Math.sqrt((2 * a * d) / k);
+  if (d > 1 - (k * a) / 2) return 1 - Math.sqrt((2 * a * (1 - d)) / k);
+  return d / k + a / 2;
+}
+
+/**
+ * Di quanto il mezzo è in ritardo (ms) rispetto alla tabella oraria che Transitous usa per la stima,
+ * calcolato dalla posizione GPS. Serve a far muovere il mezzo in modo continuo tra un aggiornamento
+ * GPS e l'altro (ogni 15 s), invece di farlo saltare: posizione = stima(adesso - ritardo).
+ */
+function gpsOffset(tr, g) {
+  const p = [g.lat, g.lon];
+  let best = null;
+  for (const s of tr.segs) {
+    const sn = snap(s.pts, s.cum, p);
+    if (!best || sn.meters < best.sn.meters) best = { s, sn };
+  }
+  if (!best || best.sn.meters > 150) return null;
+  const f = timeFraction(best.sn.frac, tr.mode);
+  const tEq = best.s.t0 + f * (best.s.t1 - best.s.t0);
+  const off = g.ts * 1000 - tEq;
+  return Math.abs(off) > 20 * 60000 ? null : off;
 }
 
 // ------------------------------------------------------------------ corse dai segmenti di Transitous
@@ -348,7 +379,13 @@ export function fuse(trips, gps, t, trains = null) {
 
   const withGps = (tr, est, g) => {
     used.add(g);
-    // Aggancia il GPS al percorso se è vicino (elimina lo "sbandamento" del segnale).
+    // 1. Mezzo in movimento continuo: stima lungo il percorso spostata del ritardo misurato dal GPS.
+    const off = gpsOffset(tr, g);
+    if (off !== null) {
+      const moving = estimate(tr, t - off);
+      if (moving) return { id: tr.id, pos: moving.pos, label: tr.label, mode: tr.mode, routeColor: tr.routeColor, source: 'gps', tripId: tr.tripId, gps: g, est: moving };
+    }
+    // 2. Altrimenti posizione GPS agganciata al percorso (elimina lo "sbandamento" del segnale).
     let pos = [g.lat, g.lon];
     const s = est ? est.seg : tr.segs[0];
     if (s) {
@@ -509,11 +546,13 @@ function heading(v) {
 
 function icon(v) {
   const { bg, fg } = lineColors({ routeColor: v.routeColor, mode: v.mode });
+  const kind = kindOf(v.mode);
   const h = heading(v);
   const arrow = h === null ? '' : `<i class="veh-arrow" style="transform:translate(-50%,-50%) rotate(${h}deg) translateY(-21px);border-bottom-color:${bg}"></i>`;
+  const label = String(v.label || '').replace(/^(RV|REG|R|IC|ICN|FR|FA|FB|EC|EN|RJ)\s+\d+$/i, '$1'); // treni: solo la categoria
   return L.divIcon({
-    className: `veh ${v.source}`,
-    html: `${arrow}<span style="background:${bg};color:${fg};border-color:${v.source === 'sched' ? bg : fg}">${esc(v.label || '•')}</span>`,
+    className: `veh ${v.source} k-${kind}`,
+    html: `${arrow}<span style="background:${bg};color:${fg};border-color:${v.source === 'sched' ? bg : fg}">${pictogram(kind, 13)}${label ? `<b>${esc(label)}</b>` : ''}</span>`,
     iconSize: null,
     iconAnchor: [0, 0],
   });

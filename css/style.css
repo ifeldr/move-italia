@@ -387,3 +387,27 @@ body.board-mode main { max-width: none; padding: 0; }
 .veh-pill.treno { border: 1.5px solid #1565c0; background: #1565c0; color: #fff; }
 .veh-arrow { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; border-left: 6px solid transparent;
   border-right: 6px solid transparent; border-bottom: 10px solid #333; pointer-events: none; filter: drop-shadow(0 0 1px #fff); }
+
+/* icone delle fermate */
+.stop-ico { background: none; border: 0; }
+.stop-pin {
+  display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; color: #1565c0; border: 2px solid currentColor; box-shadow: 0 1px 3px rgba(0,0,0,.35);
+}
+.stop-pin.big { width: 24px; height: 24px; border-radius: 6px; }
+.stop-pin.k-train { color: #2e7d32; }
+.stop-pin.k-metro { color: #6a1b9a; }
+.stop-pin.k-tram { color: #c62828; }
+.stop-pin.k-ferry { color: #00838f; }
+.stop-pin.k-cable { color: #5d4037; }
+.stop-ico:hover .stop-pin { transform: scale(1.15); }
+
+/* icone dei mezzi: pittogramma + linea */
+.veh span { display: inline-flex !important; align-items: center; gap: 3px; padding: 2px 6px 2px 4px !important; }
+.veh span b { font-weight: 800; }
+.veh .pict { flex: none; }
+.veh.k-train span { border-radius: 6px; }
+.veh.k-ferry span { border-radius: 4px 4px 10px 10px; }
+.veh-demo { display: inline-flex; align-items: center; }
+.veh-demo { gap: 2px; }
+.veh-demo .pict { vertical-align: -2px; }

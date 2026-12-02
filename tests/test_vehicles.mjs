@@ -65,7 +65,15 @@ const gps = [
 const list = fuse(trips, gps, T0 + 60000);
 const main = list.find((v) => v.tripId === TRIP);
 assert.equal(main.source, 'gps');
-assert.ok(Math.abs(main.pos[0] - 45.0) < 1e-6 && Math.abs(main.pos[1] - 12.007) < 1e-4, `agganciato: ${main.pos}`);
+assert.ok(Math.abs(main.pos[0] - 45.0) < 1e-6, `sul percorso: ${main.pos}`);
+// Il GPS è di 5 s fa: il mezzo è già un po' più avanti, ma non troppo.
+assert.ok(main.pos[1] > 12.007 && main.pos[1] < 12.0085, `avanzato dal GPS: ${main.pos}`);
+// All'istante del GPS la posizione coincide con quella misurata.
+const atFix = fuse(trips, gps, (nowS - 5) * 1000).find((v) => v.tripId === TRIP);
+assert.ok(Math.abs(atFix.pos[1] - 12.007) < 2e-4, `all'istante del GPS: ${atFix.pos}`);
+// Tra un aggiornamento GPS e l'altro il mezzo continua a muoversi.
+const later = fuse(trips, gps, T0 + 70000).find((v) => v.tripId === TRIP);
+assert.ok(later.pos[1] > main.pos[1], 'si muove anche senza nuovi dati GPS');
 assert.ok(list.some((v) => v.id === 'gps:x:v9'), 'GPS senza corsa Transitous mostrato comunque');
 assert.ok(!list.some((v) => v.label === '8'), 'GPS vecchio scartato');
 

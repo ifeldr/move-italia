@@ -3,6 +3,7 @@ import * as api from './api.js';
 import { esc, h, fmtTime, decodePolyline, store, debounce, getPosition } from './util.js';
 import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
 import { t, tn } from './i18n.js';
+import { stopIcon, pictogram } from './icons.js';
 import { VEHICLE_PROXY } from './config.js';
 import {
   buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber, onViaggiaTreno,
@@ -11,7 +12,8 @@ import {
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
 const ZOOM_STOPS = 15; // fermate visibili da questo zoom
 const ZOOM_LINES = 12; // linee
-const ZOOM_TRIPS = 12; // mezzi
+const ZOOM_TRIPS = 10; // mezzi (a zoom bassi Transitous restituisce soprattutto i treni)
+const ZOOM_GPS = 12; // posizioni GPS (zone più piccole: meno dati e meno richieste al proxy)
 const TRIPS_REFRESH_MS = 30000; // orari aggiornati da Transitous
 const GPS_REFRESH_MS = 15000; // posizioni GPS dal proxy
 const TICK_MS = 1000; // ricalcolo delle posizioni
@@ -41,7 +43,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> ${esc(t('Solo tempo reale'))}</label>
         <button class="btn small secondary" id="locate" type="button">◎ ${esc(t('Vicino a me'))}</button>
       </details>
-      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">12</span> GPS · ` : ''}${VEHICLE_PROXY ? `<span class="veh-demo treno">RV</span> ${esc(t('treni RFI'))} · ` : ''}<span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
+      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">${pictogram('bus', 11)} 12</span> GPS · ` : ''}<span class="veh-demo rt">${pictogram('train', 11)} RV</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">${pictogram('bus', 11)} 12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
     </section>`;
 
   const statusEl = main.querySelector('#status');
@@ -101,9 +103,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         const key = `${s.name}|${s.lat.toFixed(4)}|${s.lon.toFixed(4)}`;
         if (!id || seen.has(key)) continue;
         seen.add(key);
-        const m = L.circleMarker([s.lat, s.lon], {
-          radius: 6, color: '#0b5394', weight: 2, fillColor: '#ffffff', fillOpacity: 1,
-        }).addTo(stopLayer);
+        const m = L.marker([s.lat, s.lon], { icon: stopIcon(s), keyboard: false }).addTo(stopLayer);
         m.bindTooltip(s.name);
         m.bindPopup(() => stopPopup(id, s.name), { maxWidth: 280 });
       }
@@ -181,7 +181,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
       // Finestra ampia all'indietro: serve a sapere dove il mezzo è fermo in sosta.
       const res = await api.tripsInBox(
         min, max, map.getZoom(),
-        new Date(tNow - 4 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(),
+        new Date(tNow - 10 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(),
         { signal: freshSignal('trips') },
       );
       trips = buildTrips(res);
@@ -195,7 +195,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   async function loadGps() {
     const b = map.getBounds();
     const bounds = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((x) => x.toFixed(4));
-    if (!tripsVisible() || !gpsEnabled(bounds)) { gps = []; return; }
+    if (!tripsVisible() || map.getZoom() < ZOOM_GPS || !gpsEnabled(bounds)) { gps = []; return; }
     try {
       gps = await fetchGps(bounds, signal);
       drawVehicles();

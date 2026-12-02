@@ -16,6 +16,7 @@ import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
 import { addBaseLayer, STYLES, getStyleChoice, setStyleChoice, basemapInfo } from './basemap.js';
+import { stopIcon } from './icons.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -470,7 +471,7 @@ function viewStop(stopId, params) {
     map = makeMap(main.querySelector('#map'));
     if (!map) return;
     map.setView([place.lat, place.lon], 16);
-    L.circleMarker([place.lat, place.lon], { radius: 9, color: '#0b5394', fillOpacity: 0.8 }).addTo(map).bindTooltip(name);
+    L.marker([place.lat, place.lon], { icon: stopIcon({ ...place, name, importance: 1 }) }).addTo(map).bindTooltip(name);
   };
 
   const showStrikes = async () => {
@@ -911,7 +912,7 @@ function viewLine(tripId) {
     const tNow = clock();
     try {
       const res = await api.tripsInBox(`${bbox[0]},${bbox[1]}`, `${bbox[2]},${bbox[3]}`, 14,
-        new Date(tNow - 4 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(), { signal: signal() });
+        new Date(tNow - 10 * 60000).toISOString(), new Date(tNow + 3 * 60000).toISOString(), { signal: signal() });
       trips = buildTrips((res || []).filter(sameLine));
       tick();
     } catch (e) {
