@@ -4,7 +4,7 @@
 //  1. GPS dell'azienda (GTFS-RT VehiclePositions) tramite il proxy configurato in config.js;
 //  2. tempo reale di Transitous (orari aggiornati con il ritardo): posizione calcolata lungo il percorso;
 //  3. solo orario programmato: posizione stimata.
-import { decodePolyline, esc } from './util.js';
+import { decodePolyline, esc, legPoints } from './util.js';
 import { VEHICLE_PROXY } from './config.js';
 import { FEEDS, decodeVehiclePositions, intersects, vehiclesInBox } from '../proxy/gtfsrt.js';
 import { lineColors } from './ui.js';
@@ -51,7 +51,7 @@ function segPoints(seg) {
   return [from, to];
 }
 
-function cumulative(pts) {
+export function cumulative(pts) {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) {
     const [a, b] = [pts[i - 1], pts[i]];
@@ -73,7 +73,7 @@ function pointAt(pts, cum, frac) {
 }
 
 /** Punto della polyline più vicino a p, con la frazione di percorso corrispondente. */
-function snap(pts, cum, p) {
+export function snap(pts, cum, p) {
   const total = cum[cum.length - 1] || 1;
   const kx = Math.cos((p[0] * Math.PI) / 180);
   let best = { d: Infinity, pt: pts[0], frac: 0 };
@@ -272,6 +272,43 @@ export async function fetchGps(bounds, signal) {
   return vehicles;
 }
 
+// ------------------------------------------------------------------ treni: ViaggiaTreno tramite il proxy
+
+const trainCache = new Map(); // numero -> { at, data }
+const TRAIN_TTL_MS = 60000;
+export const trainStatus = { last: null, error: null, count: 0 };
+
+/** Stato dei treni (ritardo, ultimo rilevamento) per i numeri indicati. Map numero -> dati. */
+export async function fetchTrains(numbers, signal) {
+  const out = new Map();
+  if (!VEHICLE_PROXY) return out;
+  const wanted = [...new Set(numbers.filter(Boolean))];
+  const missing = [];
+  for (const n of wanted) {
+    const c = trainCache.get(n);
+    if (c && Date.now() - c.at < TRAIN_TTL_MS) { if (c.data) out.set(n, c.data); } else missing.push(n);
+  }
+  if (missing.length && Date.now() >= gpsStatus.pausedUntil) {
+    try {
+      const res = await fetch(`${VEHICLE_PROXY.replace(/\/$/, '')}/trains?numbers=${missing.slice(0, 10).join(',')}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      for (const n of missing.slice(0, 10)) {
+        const d = data.trains ? data.trains[n] : null;
+        trainCache.set(n, { at: Date.now(), data: d || null });
+        if (d) out.set(n, d);
+      }
+      trainStatus.error = null;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      trainStatus.error = e.message;
+    }
+  }
+  trainStatus.last = Date.now();
+  trainStatus.count = out.size;
+  return out;
+}
+
 const GPS_MAX_AGE = 120000;
 
 /** Indice dei veicoli GPS per id di corsa GTFS. */
@@ -295,7 +332,7 @@ function matchGps(index, tripId) {
  * Unisce stime e GPS. Restituisce l'elenco dei veicoli da disegnare:
  * { id, pos, label, mode, routeColor, source: 'gps'|'rt'|'sched', tripId, info }
  */
-export function fuse(trips, gps, t) {
+export function fuse(trips, gps, t, trains = null) {
   // Solo mezzi in servizio: senza corsa assegnata sono in deposito o fuori servizio
   // (nei dati ACTV sono decine, fermi nelle rimesse) e confonderebbero la mappa.
   const live = gps.filter((g) => g.tripId && t - g.ts * 1000 < GPS_MAX_AGE);
@@ -319,8 +356,15 @@ export function fuse(trips, gps, t) {
   for (const tr of trips.values()) {
     const est = estimate(tr, t);
     const g = matchGps(index, tr.tripId);
-    if (g && !used.has(g)) out.push(withGps(tr, est, g));
-    else if (est) pending.push({ tr, est });
+    if (g && !used.has(g)) { out.push(withGps(tr, est, g)); continue; }
+    // Treni: ritardo reale da ViaggiaTreno (ultimo rilevamento), se disponibile.
+    const tv = trains && RAIL.has(tr.mode) ? trains.get(trainNumber(tr.label)) : null;
+    if (tv && !tv.arrivato && !tv.nonPartito && !tv.soppresso && est) {
+      const shifted = shiftForDelay(tr, est, t, tv.ritardo);
+      out.push({ id: tr.id, pos: shifted.pos, label: tr.label, mode: tr.mode, routeColor: tr.routeColor, source: 'treno', tripId: tr.tripId, est: shifted, train: tv });
+      continue;
+    }
+    if (est) pending.push({ tr, est });
   }
 
   // Secondo passaggio: se i codici delle corse non coincidono (Transitous può riceverli da un'altra fonte),
@@ -348,12 +392,94 @@ export function fuse(trips, gps, t) {
     out.push({ id: p.tr.id, pos: p.est.pos, label: p.tr.label, mode: p.tr.mode, routeColor: p.tr.routeColor, source: p.tr.realTime ? 'rt' : 'sched', tripId: p.tr.tripId, est: p.est });
   }
 
-  // Mezzi in servizio che Transitous non conosce: mostrati comunque, con il numero di linea.
+  // Mezzi in servizio che Transitous non conosce: mostrati comunque, con il numero di linea
+  // e il colore della stessa linea, se Transitous la conosce in zona.
+  const colors = new Map();
+  for (const tr of trips.values()) if (tr.routeColor && tr.label) colors.set(normLine(tr.label), tr.routeColor);
   for (const g of live) {
     if (used.has(g)) continue;
-    out.push({ id: `gps:${g.src}:${g.vehicleId || g.tripId}`, pos: [g.lat, g.lon], label: gpsLine(g) || '', mode: g.src === 'actv-nav' ? 'FERRY' : 'BUS', routeColor: null, source: 'gps', gps: g, tripId: null });
+    const line = gpsLine(g);
+    out.push({ id: `gps:${g.src}:${g.vehicleId || g.tripId}`, pos: [g.lat, g.lon], label: line || '', mode: g.src === 'actv-nav' ? 'FERRY' : 'BUS', routeColor: colors.get(normLine(line)) || null, source: 'gps', gps: g, tripId: null });
   }
   return out;
+}
+
+/** Numero del treno dall'etichetta di Transitous ("RV 2215" -> "2215"). */
+export function trainNumber(label) {
+  const m = String(label || '').match(/(\d{2,5})\s*$/);
+  return m ? m[1] : null;
+}
+
+/** Sposta la stima di un treno in base al ritardo reale (minuti) rispetto a quello che Transitous conosce. */
+function shiftForDelay(tr, est, t, delayMin) {
+  const s = est.seg && est.seg.seg;
+  const known = s && s.scheduledDeparture ? new Date(s.departure) - new Date(s.scheduledDeparture) : 0;
+  const shift = delayMin * 60000 - known;
+  return estimate(tr, t - shift) || est;
+}
+
+// ------------------------------------------------------------------ arrivi calcolati dal GPS
+
+/**
+ * Dove si trova un mezzo lungo la sua corsa e con quanto ritardo, partendo dalla posizione GPS.
+ * leg: tratta di Transitous (/trip) con fermate e tracciato; g: veicolo GPS.
+ * Restituisce null se il GPS è lontano dal percorso (dato inaffidabile).
+ */
+export function gpsProgress(leg, g) {
+  const pts = legPoints(leg);
+  const cum = cumulative(pts);
+  const total = (cum[cum.length - 1] || 1e-9) * 111320; // lunghezza in metri (at e dist sono in metri)
+  const sn = snap(pts, cum, [g.lat, g.lon]);
+  if (sn.meters > 300) return null;
+  const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+  const dist = [];
+  for (const st of stops) {
+    let d = snap(pts, cum, [st.lat, st.lon]).frac * total;
+    if (dist.length && d < dist[dist.length - 1]) d = dist[dist.length - 1]; // percorso monotono
+    dist.push(d);
+  }
+  const at = sn.frac * total;
+  const sched = (st, kind) => new Date(kind === 'arr' ? (st.scheduledArrival || st.scheduledDeparture) : (st.scheduledDeparture || st.scheduledArrival)).getTime();
+  let tSched;
+  if (at <= dist[0]) tSched = sched(stops[0], 'dep');
+  else if (at >= dist[dist.length - 1]) tSched = sched(stops[stops.length - 1], 'arr');
+  else {
+    let i = 0;
+    while (i < dist.length - 2 && dist[i + 1] < at) i++;
+    const span = dist[i + 1] - dist[i] || 1;
+    const f = (at - dist[i]) / span;
+    const a = sched(stops[i], 'dep');
+    const b = sched(stops[i + 1], 'arr');
+    tSched = a + (b - a) * f;
+  }
+  let delayMs = g.ts * 1000 - tSched;
+  // Al capolinea un mezzo non parte in anticipo; in viaggio l'anticipo resta piccolo.
+  if (at <= dist[0] + 30) delayMs = Math.max(0, delayMs);
+  delayMs = Math.max(-3 * 60000, delayMs);
+  return { delayMs, at, dist, stops, meters: sn.meters, ts: g.ts * 1000 };
+}
+
+/** Arrivo previsto alla fermata di indice idx (ms), oppure { passed: true }. */
+export function gpsEtaAt(prog, idx, nowMs = now()) {
+  if (!prog || idx < 0 || idx >= prog.stops.length) return null;
+  if (prog.at > prog.dist[idx] + 60) return { passed: true };
+  const st = prog.stops[idx];
+  const sched = new Date(idx === prog.stops.length - 1 ? (st.scheduledArrival || st.scheduledDeparture) : (st.scheduledDeparture || st.scheduledArrival)).getTime();
+  return { eta: Math.max(nowMs, sched + prog.delayMs), delayMin: Math.round(prog.delayMs / 60000), passed: false };
+}
+
+/** Indice della fermata nella tratta (per id o, in mancanza, per nome). */
+export function stopIndex(leg, stopId, name) {
+  const stops = [leg.from, ...(leg.intermediateStops || []), leg.to];
+  let i = stops.findIndex((s) => stopId && (s.stopId === stopId || s.parentId === stopId));
+  if (i < 0 && name) i = stops.findIndex((s) => s.name === name);
+  return i;
+}
+
+/** Veicolo GPS della corsa indicata, se c'è. */
+export function gpsForTrip(gps, tripId, t = now()) {
+  const live = gps.filter((g) => g.tripId && t - g.ts * 1000 < GPS_MAX_AGE);
+  return matchGps(gpsIndex(live), tripId);
 }
 
 /** Linea dal route_id GTFS: "4L_UM" -> "4L", "T1_UM" -> "T1", "4.1_UN" -> "4.1", "53E_ES" -> "53E". */
@@ -371,11 +497,18 @@ function meters(a, b) {
 
 // ------------------------------------------------------------------ livello Leaflet con animazione fluida
 
+function heading(v) {
+  const b = v.gps && typeof v.gps.bearing === 'number' ? v.gps.bearing : null;
+  return b === null || b === 0 ? null : Math.round(b / 15) * 15; // 0 = spesso "sconosciuto" nei feed
+}
+
 function icon(v) {
   const { bg, fg } = lineColors({ routeColor: v.routeColor, mode: v.mode });
+  const h = heading(v);
+  const arrow = h === null ? '' : `<i class="veh-arrow" style="transform:translate(-50%,-50%) rotate(${h}deg) translateY(-21px);border-bottom-color:${bg}"></i>`;
   return L.divIcon({
     className: `veh ${v.source}`,
-    html: `<span style="background:${bg};color:${fg};border-color:${v.source === 'sched' ? bg : fg}">${esc(v.label || '•')}</span>`,
+    html: `${arrow}<span style="background:${bg};color:${fg};border-color:${v.source === 'sched' ? bg : fg}">${esc(v.label || '•')}</span>`,
     iconSize: null,
     iconAnchor: [0, 0],
   });
@@ -398,7 +531,7 @@ export class VehicleLayer {
     const t = performance.now();
     for (const v of list) {
       seen.add(v.id);
-      const key = `${v.source}|${v.label}`;
+      const key = `${v.source}|${v.label}|${v.routeColor}|${heading(v)}`;
       let e = this.markers.get(v.id);
       if (!e) {
         const m = L.marker(v.pos, { icon: icon(v), keyboard: false, pane: this.pane }).addTo(this.layer);
@@ -438,7 +571,7 @@ export class VehicleLayer {
   }
 
   stats() {
-    const c = { gps: 0, rt: 0, sched: 0 };
+    const c = { gps: 0, treno: 0, rt: 0, sched: 0 };
     for (const e of this.markers.values()) c[e.v.source]++;
     return c;
   }

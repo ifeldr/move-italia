@@ -299,4 +299,12 @@ export const EN = {
   '{u} risponde ({n} feed attivi, {ms} ms)': '{u} is responding ({n} active feeds, {ms} ms)',
   'non raggiungibile o bloccato dal browser (CORS)': 'unreachable or blocked by the browser (CORS)',
   'Controlla che su Cloudflare la cartella del progetto sia «proxy» e che ALLOWED_ORIGINS contenga questo sito.': 'On Cloudflare, check that the project folder is “proxy” and that ALLOWED_ORIGINS includes this site.',
+  'treni RFI': 'RFI trains',
+  'ultimo rilevamento: {s} alle {ora}': 'last detected: {s} at {ora}',
+  'ritardo {n} min': '{n} min late',
+  'posizione di {s} s fa': 'position from {s} s ago',
+  'treno soppresso': 'train cancelled',
+  'Treni (ViaggiaTreno)': 'Trains (ViaggiaTreno)',
+  '{n}: ritardo {r} min, ultimo rilevamento {s}': '{n}: {r} min late, last detected at {s}',
+  'nessun treno da controllare': 'no train to check',
 };

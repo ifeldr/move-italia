@@ -374,3 +374,16 @@ body.board-mode main { max-width: none; padding: 0; }
 .veh-pill.gps { border: 1.5px solid #1b5e20; background: #1b5e20; color: #fff; box-shadow: 0 0 0 2px rgba(46,125,50,.35); }
 .veh-pill.sched { border: 1.5px dashed var(--muted); color: var(--muted); background: transparent; }
 .legend-inline { font-size: .8rem; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* fonti in tempo reale: GPS e ViaggiaTreno */
+.tag.gps { border: 1px solid #1b5e20; color: #1b5e20; margin-left: 2px; }
+.tag.gps.warn { border-color: var(--warn); color: var(--warn); }
+.tag.gps.bad { border-color: var(--bad); background: var(--bad); color: #fff; }
+@media (prefers-color-scheme: dark) { .tag.gps { border-color: #81c784; color: #81c784; } }
+.gpslive { color: #2e7d32; font-weight: 700; }
+.src-line { margin: 2px 0; font-size: .88rem; }
+.veh.treno span { box-shadow: 0 0 0 3px rgba(21, 101, 192, .55), 0 1px 3px rgba(0,0,0,.35); }
+.veh-demo.treno { box-shadow: 0 0 0 3px rgba(21, 101, 192, .55); background: #2e7d32; }
+.veh-pill.treno { border: 1.5px solid #1565c0; background: #1565c0; color: #fff; }
+.veh-arrow { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; border-left: 6px solid transparent;
+  border-right: 6px solid transparent; border-bottom: 10px solid #333; pointer-events: none; filter: drop-shadow(0 0 1px #fff); }

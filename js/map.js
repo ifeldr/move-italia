@@ -3,8 +3,9 @@ import * as api from './api.js';
 import { esc, h, fmtTime, decodePolyline, store, debounce, getPosition } from './util.js';
 import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
 import { t, tn } from './i18n.js';
+import { VEHICLE_PROXY } from './config.js';
 import {
-  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock,
+  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber,
 } from './vehicles.js';
 
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
@@ -40,7 +41,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         <label><input type="checkbox" id="optRt" ${prefs.onlyRt ? 'checked' : ''}> ${esc(t('Solo tempo reale'))}</label>
         <button class="btn small secondary" id="locate" type="button">◎ ${esc(t('Vicino a me'))}</button>
       </details>
-      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">12</span> GPS · ` : ''}<span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
+      <div class="map-legend muted">${gpsEnabled() ? `<span class="veh-demo gps">12</span> GPS · ` : ''}${VEHICLE_PROXY ? `<span class="veh-demo treno">RV</span> ${esc(t('treni RFI'))} · ` : ''}<span class="veh-demo rt">12</span> ${esc(t('tempo reale'))} · <span class="veh-demo sched">12</span> ${esc(t('posizione stimata dall\'orario'))}</div>
     </section>`;
 
   const statusEl = main.querySelector('#status');
@@ -166,6 +167,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
 
   // ---------------------------------------------------------- mezzi
   let trips = new Map();
+  let trains = new Map();
   let gps = [];
 
   const tripsVisible = () => opts().vehicles && map.getZoom() >= ZOOM_TRIPS;
@@ -183,6 +185,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
         { signal: freshSignal('trips') },
       );
       trips = buildTrips(res);
+      loadTrains();
       drawVehicles();
     } catch (e) {
       if (!isAbort(e)) setStatus('trips', t('Mezzi non disponibili'));
@@ -205,7 +208,22 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
     vehLayer.update([]);
   }
 
+  const RAIL_MODES = new Set(['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN']);
+  let trainsAt = 0;
+  async function loadTrains() {
+    if (!VEHICLE_PROXY || !tripsVisible() || Date.now() - trainsAt < 55000) return;
+    trainsAt = Date.now();
+    const nums = [...trips.values()].filter((tr) => RAIL_MODES.has(tr.mode)).map((tr) => trainNumber(tr.label)).filter(Boolean);
+    if (!nums.length) return;
+    try { trains = await fetchTrains(nums.slice(0, 10), signal); drawVehicles(); } catch { /* ignora */ }
+  }
+
   function vehicleTooltip(v) {
+    if (v.train) {
+      const tv = v.train;
+      const ult = tv.ultimo ? `<br>${esc(t('ultimo rilevamento: {s} alle {ora}', { s: tv.ultimo.stazione, ora: tv.ultimo.ora ? fmtTime(new Date(tv.ultimo.ora).toISOString()) : '?' }))}` : '';
+      return `<b>${esc(v.label)}</b> → ${esc(tv.destinazione || '')}<br>${esc(tv.ritardo > 0 ? t('ritardo {n} min', { n: tv.ritardo }) : t('in orario'))}${ult}<br><small>ViaggiaTreno</small>`;
+    }
     const src = v.source === 'gps' ? t('posizione GPS') : v.source === 'rt' ? t('tempo reale') : t('stimato');
     const e = v.est;
     let where = '';
@@ -219,13 +237,13 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   function drawVehicles() {
     if (!tripsVisible()) return;
     const onlyRt = opts().onlyRt;
-    const list = fuse(trips, gps, clock()).filter((v) => !onlyRt || v.source !== 'sched');
+    const list = fuse(trips, gps, clock(), trains).filter((v) => !onlyRt || v.source !== 'sched');
     vehLayer.update(list);
-    const c = { gps: 0, rt: 0, sched: 0 };
+    const c = { gps: 0, treno: 0, rt: 0, sched: 0 };
     list.forEach((v) => { c[v.source]++; });
     const n = list.length;
     setStatus('trips', n
-      ? `${tn(n, '1 mezzo', '{n} mezzi')}: ${[c.gps ? `${c.gps} GPS` : '', c.rt ? `${c.rt} ${t('tempo reale')}` : '', c.sched ? `${c.sched} ${t('stimati')}` : ''].filter(Boolean).join(', ')}`
+      ? `${tn(n, '1 mezzo', '{n} mezzi')}: ${[c.gps ? `${c.gps} GPS` : '', c.treno ? `${c.treno} RFI` : '', c.rt ? `${c.rt} ${t('tempo reale')}` : '', c.sched ? `${c.sched} ${t('stimati')}` : ''].filter(Boolean).join(', ')}`
       : t('Nessun mezzo in movimento qui'));
   }
 

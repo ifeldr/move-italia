@@ -1,7 +1,7 @@
 // Test della stima di posizione dei mezzi e dell'unione con il GPS.
 // Uso: node tests/test_vehicles.mjs
 import assert from 'node:assert/strict';
-import { buildTrips, estimate, fuse } from '../js/vehicles.js';
+import { buildTrips, estimate, fuse, gpsProgress, gpsEtaAt, stopIndex, trainNumber, gpsForTrip } from '../js/vehicles.js';
 
 function enc(pts, prec) {
   const f = 10 ** prec;
@@ -95,4 +95,43 @@ assert.ok(byLabel('T1') && byLabel('T1').tripId === null, 'mezzo non noto a Tran
 assert.ok(byLabel('7E'), 'linea 7E mostrata a parte');
 assert.ok(!l2.some((v) => v.gps && v.gps.vehicleId === '33532'), 'mezzi in deposito nascosti');
 assert.ok(!l2.some((v) => v.label === '587' || v.label === 'TRAM_18'), 'mai il numero di flotta come etichetta');
+
+// --- arrivi calcolati dal GPS
+const stopAt = (name, id, lon, secs) => ({ name, stopId: id, lat: 45.0, lon, scheduledDeparture: iso(secs), scheduledArrival: iso(secs), departure: iso(secs), arrival: iso(secs) });
+const leg = {
+  mode: 'BUS', from: stopAt('A', 'a', 12.00, 0), to: stopAt('D', 'd', 12.03, 360),
+  intermediateStops: [stopAt('B', 'b', 12.01, 120), stopAt('C', 'c', 12.02, 240)],
+  legGeometry: { points: enc([[45, 12.0], [45, 12.03]], 6), precision: 6 },
+};
+// Il mezzo è a metà tra B e C (orario: 180 s) ma il GPS è delle 10:05 (300 s): 2 minuti di ritardo.
+const gBus = { tripId: 'X', lat: 45.0, lon: 12.015, ts: (T0 + 300000) / 1000 };
+const prog = gpsProgress(leg, gBus);
+assert.ok(Math.abs(prog.delayMs - 120000) < 5000, `ritardo dal GPS: ${prog.delayMs}`);
+assert.equal(gpsEtaAt(prog, stopIndex(leg, 'b'), T0 + 300000).passed, true, 'fermata B già passata');
+const eC = gpsEtaAt(prog, stopIndex(leg, 'c'), T0 + 300000);
+assert.ok(Math.abs(eC.eta - (T0 + 360000)) < 5000 && eC.delayMin === 2, `arrivo a C: ${new Date(eC.eta).toISOString()}`);
+assert.equal(stopIndex(leg, null, 'D'), 3, 'ricerca per nome');
+// Al capolinea prima dell'orario: nessun anticipo.
+const early = gpsProgress(leg, { lat: 45.0, lon: 12.0, ts: (T0 - 120000) / 1000 });
+assert.equal(early.delayMs, 0);
+// GPS lontano dal percorso: ignorato.
+assert.equal(gpsProgress(leg, { lat: 45.01, lon: 12.015, ts: T0 / 1000 }), null);
+assert.ok(gpsForTrip([{ tripId: 'AUT_1', ts: T0 / 1000, lat: 0, lon: 0 }], '20261202_10:00_it_AUT_1', T0), 'corsa trovata dal codice');
+
+// --- treni
+assert.equal(trainNumber('RV 2215'), '2215');
+assert.equal(trainNumber('R 5814'), '5814');
+assert.equal(trainNumber('Bus'), null);
+const railSeg = { ...seg(A, B, 0, 120, 5), mode: 'REGIONAL_RAIL', trips: [{ tripId: 'T-R', displayName: 'RV 2215' }], realTime: true };
+const rt = buildTrips([railSeg]);
+const tv = new Map([['2215', { ritardo: 1, arrivato: false, nonPartito: false, soppresso: false, ultimo: { stazione: 'A' } }]]);
+const withTrain = fuse(rt, [], T0 + 90000, tv)[0];
+assert.equal(withTrain.source, 'treno');
+const plain = fuse(rt, [], T0 + 90000)[0];
+assert.ok(withTrain.pos[1] < plain.pos[1], 'con 1 minuto di ritardo il treno è più indietro');
+assert.equal(fuse(rt, [], T0 + 90000, new Map([['2215', { ritardo: 0, soppresso: true }]]))[0].source, 'rt', 'treno soppresso: nessun dato RFI');
+
+// --- colore della linea per i mezzi GPS non abbinati
+const colored = fuse(trips2, [{ src: 'actv-bus', tripId: 'Z', routeId: '4L_UM', lat: 45.3, lon: 12.3, ts: nowS - 5 }], T0 + 60000).find((v) => v.gps && v.gps.tripId === 'Z');
+assert.equal(colored.routeColor, 'ff0000', 'colore preso dalla linea 4L di Transitous');
 console.log('Tutti i test dei mezzi superati');

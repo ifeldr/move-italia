@@ -320,7 +320,17 @@ def main():
         pg2.goto(BASE + "#/mappa")
         pg2.wait_for_selector(".leaflet-marker-icon.veh.gps", timeout=10000)
         check("mezzi GPS sulla mappa", pg2.locator(".leaflet-marker-icon.veh.gps").count() == 2)
-        check("al proxy solo i feed non leggibili dal browser", proxy_calls and "feeds=actv-bus" in proxy_calls[-1], str(proxy_calls[-1:]))
+        gps_calls = [c for c in proxy_calls if "/vehicles" in c]
+        check("al proxy solo i feed non leggibili dal browser", gps_calls and "feeds=actv-bus" in gps_calls[-1], str(gps_calls[-1:]))
+        pg2.goto(BASE + "#/corsa/t-2-5?da=it_1")
+        pg2.wait_for_selector(".src-line .gpslive", timeout=10000)
+        check("corsa: ritardo dal GPS", "GPS" in pg2.inner_text(".src-line"))
+        check("corsa: fermate già passate secondo il GPS", pg2.locator(".timeline li.past").count() >= 2, str(pg2.locator(".timeline li.past").count()))
+        check("corsa: arrivi previsti dal GPS", pg2.locator(".timeline .tag.gps").count() >= 1)
+        # Il bus della linea 2 (t-2-5) secondo il GPS ha già lasciato Mestre Centro: sparisce dalle partenze.
+        pg2.goto(BASE + "#/fermata/it_1?n=Mestre%20Centro")
+        pg2.wait_for_function("document.querySelectorAll('.dep').length === 3", timeout=10000)
+        check("partenze: corsa già passata secondo il GPS nascosta", pg2.locator('.dep[href*="t-2-5"]').count() == 0)
         pg2.close()
 
         print("GPS letto direttamente dal browser (nessun proxy)")

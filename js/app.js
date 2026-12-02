@@ -10,6 +10,7 @@ import {
 import { viewMap } from './map.js';
 import {
   buildTrips, fuse, fetchGps, gpsEnabled, gpsStatus, VehicleLayer, syncClock, now as clock,
+  gpsProgress, gpsEtaAt, stopIndex, gpsForTrip, fetchTrains, trainNumber,
 } from './vehicles.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
@@ -368,6 +369,8 @@ function viewStop(stopId, params) {
   let all = [];
   let strikesDone = false;
   let extraPages = false;
+  let stopPlace = null;
+  let gpsEta = new Map(); // tripId -> { eta, delayMin, passed } calcolati dal GPS
 
   main.querySelector('#shareSlot').append(shareButtons(() => `${name}${filter.line ? ` – ${t('linea')} ${filter.line}` : ''}: ${t('prossime partenze')}`));
 
@@ -396,17 +399,26 @@ function viewStop(stopId, params) {
     syncUrl();
   });
 
+  const gpsCell = (st, g) => {
+    const sched = st.place.scheduledDeparture || st.place.departure;
+    const d = g.delayMin;
+    const tag = d > 0 ? `<span class="tag gps ${d >= 5 ? 'bad' : 'warn'}">GPS +${d}′</span>` : `<span class="tag gps ok">GPS ${esc(t('in orario'))}</span>`;
+    return `<span class="time rt">${esc(fmtTime(new Date(g.eta).toISOString()))}</span>${d ? `<s class="sched">${esc(fmtTime(sched))}</s>` : ''}${tag}`;
+  };
+
   const rowHtml = (st) => {
     const cancelled = st.cancelled || st.tripCancelled;
-    const mins = minutesUntil(st.place.departure || st.place.scheduledDeparture);
+    const g = !cancelled && gpsEta.get(st.tripId);
+    if (g && g.passed) return '';
+    const mins = g ? Math.round((g.eta - clock()) / 60000) : minutesUntil(st.place.departure || st.place.scheduledDeparture);
     const soon = !cancelled && mins >= 0 && mins < 60 ? `<span class="soon">${mins <= 0 ? esc(t('ora')) : `${mins} min`}</span>` : '';
     const day = sameDay(st.place.scheduledDeparture || st.place.departure, Date.now()) ? ''
       : `<span class="muted">${esc(fmtDate(st.place.scheduledDeparture || st.place.departure))}</span>`;
     return `<a class="dep${cancelled ? ' is-cancelled' : ''}" href="#/corsa/${encodeURIComponent(st.tripId)}?da=${encodeURIComponent(st.place.stopId || stopId)}">
-      <div class="dep-time">${timeCell(st.place, 'departure', { realTime: st.realTime, cancelled })}${day}</div>
+      <div class="dep-time">${g ? gpsCell(st, g) : timeCell(st.place, 'departure', { realTime: st.realTime, cancelled })}${day}</div>
       <div class="dep-line">${lineBadge(st)}</div>
       <div class="dep-dest"><span class="dest">${esc(dirOf(st))}</span>
-        <small class="muted">${esc(st.agencyName || modeLabel(st.mode))} · ${st.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('programmato'))}</small></div>
+        <small class="muted">${esc(st.agencyName || modeLabel(st.mode))} · ${g ? `<span class="live gpslive">● ${esc(t('posizione GPS'))}</span>` : st.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('programmato'))}</small></div>
       <div class="dep-side">${soon}${trackOf(st.place)}</div>
     </a>`;
   };
@@ -476,6 +488,7 @@ function viewStop(stopId, params) {
   const applyResponse = (res, append) => {
     const items = res.stopTimes || [];
     const place = res.place || (items[0] && items[0].place);
+    if (place && place.lat != null) stopPlace = place;
     updateHeader(place);
     drawMap(place);
     cursor = res.nextPageCursor;
@@ -498,6 +511,7 @@ function viewStop(stopId, params) {
       applyResponse(res, append);
       main.querySelector('#updated').textContent = t('Aggiornato alle {ora}', { ora: fmtTime(new Date().toISOString()) });
       showStrikes();
+      if (!append) enhanceGps();
     } catch (e) {
       if (isAbort(e)) return;
       const saved = !append && !all.length && offline.load(`stop:${stopId}`);
@@ -509,6 +523,34 @@ function viewStop(stopId, params) {
       } else if (!all.length) depsEl.innerHTML = errorBox(e);
       else main.querySelector('#offlineBox').innerHTML = errorBox(e);
     }
+  };
+
+  // Arrivi calcolati dal GPS: per le prossime corse con il mezzo localizzato.
+  const enhanceGps = async () => {
+    if (!stopPlace) return;
+    const bbox = [stopPlace.lat - 0.12, stopPlace.lon - 0.17, stopPlace.lat + 0.12, stopPlace.lon + 0.17];
+    if (!gpsEnabled(bbox)) return;
+    try {
+      const gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal());
+      if (!gps.length) return;
+      const soon = clock() + 60 * 60000;
+      const cand = all
+        .filter((st) => !(st.cancelled || st.tripCancelled) && new Date(st.place.scheduledDeparture || st.place.departure).getTime() < soon)
+        .map((st) => [st, gpsForTrip(gps, st.tripId)])
+        .filter(([, g]) => g)
+        .slice(0, 6);
+      const res = new Map();
+      await Promise.all(cand.map(async ([st, g]) => {
+        try {
+          const it = await api.trip(st.tripId, { signal: signal() });
+          const leg = (it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0];
+          const e = gpsEtaAt(gpsProgress(leg, g), stopIndex(leg, st.place.stopId || stopId, st.place.name), clock());
+          if (e) res.set(st.tripId, e);
+        } catch (e) { if (isAbort(e)) throw e; }
+      }));
+      gpsEta = res;
+      render();
+    } catch { /* senza GPS restano i tempi di Transitous */ }
   };
 
   main.querySelector('#refresh').addEventListener('click', () => load(false, true));
@@ -639,6 +681,45 @@ function viewTrip(tripId, params) {
   let title = t('Corsa');
   let last = null; // { it, savedAt }
   let vibrated = false;
+  let gpsInfo = null; // { prog, g } posizione GPS del mezzo di questa corsa
+  let trainInfo = null; // stato ViaggiaTreno, per i treni
+
+  const RAIL_MODES = new Set(['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN']);
+  const schedOf = (s, i, n) => new Date(i === n - 1 ? (s.scheduledArrival || s.scheduledDeparture) : (s.scheduledDeparture || s.scheduledArrival)).getTime();
+
+  /** Orario previsto alla fermata i dalla fonte migliore: GPS, poi ViaggiaTreno. */
+  const predicted = (stops, i) => {
+    if (gpsInfo) {
+      const e = gpsEtaAt(gpsInfo.prog, i, clock());
+      if (e) return e.passed ? { passed: true, src: 'GPS' } : { time: e.eta, src: 'GPS' };
+    }
+    if (trainInfo && !trainInfo.arrivato && !trainInfo.soppresso) {
+      const tt = schedOf(stops[i], i, stops.length) + trainInfo.ritardo * 60000;
+      return { time: tt, src: 'RFI', past: tt < clock() - 60000 };
+    }
+    return null;
+  };
+
+  const enhance = async (leg) => {
+    let changed = false;
+    try {
+      const pts = legPoints(leg);
+      const lats = pts.map((p) => p[0]); const lons = pts.map((p) => p[1]);
+      const bbox = [Math.min(...lats) - 0.02, Math.min(...lons) - 0.02, Math.max(...lats) + 0.02, Math.max(...lons) + 0.02];
+      if (gpsEnabled(bbox) && (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) < 4) {
+        const gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal());
+        const g = gpsForTrip(gps, tripId);
+        const prog = g ? gpsProgress(leg, g) : null;
+        gpsInfo = prog ? { prog, g } : null;
+        changed = true;
+      }
+      if (VEHICLE_PROXY && RAIL_MODES.has(leg.mode)) {
+        const num = trainNumber(leg.tripShortName || leg.displayName || leg.routeShortName);
+        if (num) { trainInfo = (await fetchTrains([num], signal())).get(num) || null; changed = true; }
+      }
+    } catch (e) { if (isAbort(e)) return; }
+    if (changed && last) draw(last.it, last.savedAt, true);
+  };
 
   // Schermo acceso mentre si segue la corsa.
   let lock = null;
@@ -670,8 +751,9 @@ function viewTrip(tripId, params) {
     const stops = stopsOf(leg);
     const target = stops[follow];
     if (!target) { followBox.innerHTML = ''; return; }
-    const now = Date.now();
-    const arr = target.arrival || target.scheduledArrival || target.departure;
+    const now = clock();
+    const pred = predicted(stops, follow);
+    const arr = pred && pred.time ? new Date(pred.time).toISOString() : (target.arrival || target.scheduledArrival || target.departure);
     const mins = minutesUntil(arr);
     let nextIdx = stops.findIndex((s) => new Date(timeOf(s)).getTime() > now - 30000);
     if (nextIdx < 0) nextIdx = stops.length;
@@ -686,7 +768,7 @@ function viewTrip(tripId, params) {
         <div>
           <div class="muted">${esc(t('Scendi a'))}</div>
           <div class="follow-stop">${esc(target.name)}</div>
-          <div>${timeCell(target, 'arrival', { realTime: leg.realTime })}</div>
+          <div>${pred && pred.time ? `<span class="time rt">${esc(fmtTime(arr))}</span> <span class="tag gps">${pred.src}</span>` : timeCell(target, 'arrival', { realTime: leg.realTime })}</div>
         </div>
         <div class="follow-count">${arrived ? esc(t('Arrivato')) : soon ? esc(t('Preparati a scendere')) : `<b>${Math.max(0, mins)}</b> min`}</div>
       </div>
@@ -696,8 +778,9 @@ function viewTrip(tripId, params) {
     followBox.querySelector('#unfollow').addEventListener('click', () => setFollow(null));
   };
 
-  const draw = (it, savedAt) => {
+  const draw = (it, savedAt, fromEnhance) => {
     last = { it, savedAt };
+    if (!fromEnhance) enhance((it.legs || []).find((l) => isTransit(l.mode)) || it.legs[0]);
     const leg = legOf(it);
     const stops = stopsOf(leg);
     const now = Date.now();
@@ -709,6 +792,8 @@ function viewTrip(tripId, params) {
       <div class="head"><h1>${lineBadge(leg)} <span>→ ${esc(dest)}</span></h1></div>
       <p class="muted">${esc([leg.agencyName, modeLabel(leg.mode), leg.tripShortName && leg.tripShortName !== lineName(leg) ? `${t('corsa')} ${leg.tripShortName}` : ''].filter(Boolean).join(' · '))}
         · ${leg.realTime ? `<span class="live">● ${esc(t('tempo reale'))}</span>` : esc(t('orario programmato'))}</p>
+      ${gpsInfo ? `<p class="src-line"><span class="live gpslive">● GPS</span> ${esc(gpsInfo.prog.delayMs > 60000 ? t('ritardo {n} min', { n: Math.round(gpsInfo.prog.delayMs / 60000) }) : t('in orario'))} · ${esc(t('posizione di {s} s fa', { s: Math.max(0, Math.round((clock() - gpsInfo.prog.ts) / 1000)) }))}</p>` : ''}
+      ${trainInfo ? `<p class="src-line"><span class="live">● ViaggiaTreno</span> ${esc(trainInfo.soppresso ? t('treno soppresso') : trainInfo.ritardo > 0 ? t('ritardo {n} min', { n: trainInfo.ritardo }) : t('in orario'))}${trainInfo.ultimo ? ` · ${esc(t('ultimo rilevamento: {s} alle {ora}', { s: trainInfo.ultimo.stazione, ora: trainInfo.ultimo.ora ? fmtTime(new Date(trainInfo.ultimo.ora).toISOString()) : '?' }))}` : ''}</p>` : ''}
       <div class="toolbar">
         <a class="btn small secondary" href="#/linea/${encodeURIComponent(tripId)}">${esc(t('Tutta la linea'))} ›</a>
         ${follow === null ? `<span class="muted">${esc(t('Tocca «Scendo qui» per seguire la corsa fino alla tua fermata.'))}</span>` : ''}
@@ -722,8 +807,10 @@ function viewTrip(tripId, params) {
         const btn = follow === i
           ? `<span class="tag ok">${esc(t('scendi qui'))}</span>`
           : !past && i > 0 ? `<button type="button" class="mini" data-off="${i}">${esc(t('Scendo qui'))}</button>` : '';
-        return `<li class="${past ? 'past' : ''}${here ? ' here' : ''}${follow === i ? ' target' : ''}${s.cancelled ? ' is-cancelled' : ''}">
-          <div class="tl-time">${timeCell(s, kind, { realTime: leg.realTime })}</div>
+        const pr = predicted(stops, i);
+        const prTag = pr && pr.time && !pr.past ? `<span class="tag gps">${pr.src} ${esc(fmtTime(new Date(pr.time).toISOString()))}</span>` : '';
+        return `<li class="${past || (pr && pr.passed) ? 'past' : ''}${here ? ' here' : ''}${follow === i ? ' target' : ''}${s.cancelled ? ' is-cancelled' : ''}">
+          <div class="tl-time">${timeCell(s, kind, { realTime: leg.realTime })}${prTag}</div>
           <a class="tl-name" href="${stopHref({ id: s.parentId || s.stopId || '', name: s.name })}">${esc(s.name)}</a>
           <span class="tl-side">${trackOf(s)}${btn}</span>
         </li>`;
@@ -1339,6 +1426,14 @@ function viewDiag() {
       const st = await timed(() => api.stoptimes(stop.id, { n: 5, signal: signal(), force: true }));
       const items = st.ok ? (st.r.stopTimes || []) : [];
       row(t('Partenze ({s})', { s: stop.name }), st.ok ? t('{n} partenze, {rt} in tempo reale, {ms} ms', { n: items.length, rt: items.filter((x) => x.realTime).length, ms: st.ms }) : st.e.message, st.ok);
+      if (VEHICLE_PROXY) {
+        const rail = items.map((x) => trainNumber(x.tripShortName || x.displayName || x.routeShortName)).filter(Boolean)[0];
+        if (rail) {
+          const tr = await timed(() => fetchTrains([rail], signal()));
+          const info = tr.ok ? tr.r.get(rail) : null;
+          row(t('Treni (ViaggiaTreno)'), info ? t('{n}: ritardo {r} min, ultimo rilevamento {s}', { n: rail, r: info.ritardo, s: info.ultimo ? info.ultimo.stazione : '—' }) : (tr.ok ? `${rail}: ${t('non disponibili')}` : tr.e.message), info ? true : null);
+        } else row(t('Treni (ViaggiaTreno)'), t('nessun treno da controllare'));
+      }
     }
     const v = api.knownVersions();
     row(t('Versioni API in uso'), Object.entries(v).map(([k, x]) => `${k}=${x ? `v${x}` : '?'}`).join(', '));

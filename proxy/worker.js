@@ -15,6 +15,7 @@
 //   -> { generated, sources: [{ id, name, ok, count, age }], vehicles: [{ src, tripId, routeId, vehicleId, label, lat, lon, bearing, speed, ts }] }
 // GET /health -> { ok: true, feeds: [...] }
 import { FEEDS, decodeVehiclePositions, UA, intersects, vehiclesInBox } from './gtfsrt.js';
+import { VT_BASE, MAX_TRAINS, parseLookup, compactStatus } from './treni.js';
 
 export { FEEDS, decodeVehiclePositions };
 
@@ -27,7 +28,7 @@ const CACHE_HOST = 'https://cache.move-italia.internal';
 const memo = new Map(); // id -> { at, data, error, pending }
 
 /** Solo per i test: svuota la memoria del processo. */
-export function _resetMemo() { memo.clear(); }
+export function _resetMemo() { memo.clear(); small.clear(); }
 
 function edgeCache() {
   try { return typeof caches !== 'undefined' && caches.default ? caches.default : null; } catch { return null; }
@@ -95,6 +96,54 @@ async function loadFeed(feed, ctx) {
   }
 }
 
+// ------------------------------------------------------------------ treni (ViaggiaTreno)
+
+const TRAIN_TTL_S = 60;
+const LOOKUP_TTL_S = 6 * 3600;
+const small = new Map(); // chiave -> { at, ttl, value }
+
+/** Cache generica a due livelli (memoria del processo + cache di Cloudflare) per piccoli JSON. */
+async function cachedJson(key, ttlS, producer, ctx) {
+  const m = small.get(key);
+  if (m && Date.now() - m.at < ttlS * 1000) return m.value;
+  const c = edgeCache();
+  const url = `${CACHE_HOST}/k/${encodeURIComponent(key)}`;
+  if (c) {
+    const hit = await c.match(url).catch(() => null);
+    if (hit) {
+      const value = await hit.json();
+      small.set(key, { at: Date.now(), value });
+      return value;
+    }
+  }
+  const value = await producer();
+  small.set(key, { at: Date.now(), value });
+  if (small.size > 2000) small.delete(small.keys().next().value);
+  if (c) {
+    const p = c.put(url, new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ttlS}` } }));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => {}));
+  }
+  return value;
+}
+
+async function vt(path, as = 'json') {
+  const res = await fetch(`${VT_BASE}${path}`, {
+    headers: { 'User-Agent': UA, Accept: as === 'json' ? 'application/json' : 'text/plain' },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error(`ViaggiaTreno HTTP ${res.status}`);
+  return as === 'json' ? res.json() : res.text();
+}
+
+async function trainStatus(numero, ctx) {
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  const found = await cachedJson(`lookup:${day}:${numero}`, LOOKUP_TTL_S, async () => parseLookup(await vt(`/cercaNumeroTrenoTrenoAutocomplete/${numero}`, 'text')), ctx);
+  const first = found && found[0];
+  if (!first) return null;
+  return cachedJson(`treno:${first.origine}:${numero}:${first.data}`, TRAIN_TTL_S,
+    async () => compactStatus(await vt(`/andamentoTreno/${first.origine}/${numero}/${first.data}`)), ctx);
+}
+
 // ------------------------------------------------------------------ HTTP
 
 function corsHeaders(request, env) {
@@ -126,6 +175,16 @@ export async function handle(request, env = {}, ctx = undefined) {
 
   if (url.pathname === '/health' || url.pathname === '/') {
     return json({ ok: true, app: 'move-italia-proxy', feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox })) }, 200, cors);
+  }
+  if (url.pathname === '/trains') {
+    if ((env.DISABLE_TRAINS || '') === '1') return json({ generated: Date.now(), trains: {} }, 200, cors);
+    const numbers = [...new Set((url.searchParams.get('numbers') || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,6}$/.test(x)))].slice(0, MAX_TRAINS);
+    const trains = {};
+    const errors = {};
+    await Promise.all(numbers.map(async (n) => {
+      try { trains[n] = await trainStatus(n, ctx); } catch (e) { trains[n] = null; errors[n] = String(e.message || e); }
+    }));
+    return json({ generated: Date.now(), trains, errors: Object.keys(errors).length ? errors : undefined }, 200, { ...cors, 'Cache-Control': 'public, max-age=30' });
   }
   if (url.pathname !== '/vehicles') return json({ error: 'non trovato' }, 404, cors);
 

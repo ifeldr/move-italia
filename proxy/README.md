@@ -1,5 +1,8 @@
 # Proxy GPS per Move Italia
 
+Oltre al GPS dei bus e dei battelli, il proxy legge anche lo stato dei **treni** da ViaggiaTreno
+(API non ufficiale del sito viaggiatreno.it: può cambiare senza preavviso).
+
 Alcune aziende pubblicano la **posizione GPS** dei mezzi (feed GTFS-RT *VehiclePositions*).
 
 - Se l'azienda permette ai browser di leggerla (CORS), **l'app la legge direttamente**: nessun proxy, nessun costo.
@@ -83,6 +86,8 @@ Il proxy deve essere raggiungibile in **HTTPS**, altrimenti il browser blocca le
 
 - `GET /vehicles?bbox=minLat,minLon,maxLat,maxLon[&feeds=id1,id2]` – veicoli nel rettangolo
   (massimo circa 200 × 200 km), eventualmente solo dei feed indicati
+- `GET /trains?numbers=2215,2217` – stato dei treni da ViaggiaTreno (ritardo, ultimo rilevamento, fermate),
+  massimo 10 per richiesta, in cache 60 secondi. Si disattiva con `DISABLE_TRAINS = "1"` in `wrangler.toml`.
 - `GET /health` – elenco dei feed attivi
 
 ## Test

@@ -95,4 +95,40 @@ assert.equal(calls, fetchBefore, 'servito dalla cache condivisa senza scaricare'
 assert.deepEqual(body.vehicles.map((v) => v.tripId), ['TRIP_A']);
 assert.deepEqual(body.sources.map((s) => s.id), ['actv-bus'], 'parametro feeds rispettato');
 console.log('ok cache condivisa');
+
+// 6. treni (ViaggiaTreno simulato)
+delete globalThis.caches;
+_resetMemo();
+const { romeMidnight, parseLookup } = await import('../proxy/treni.js');
+const mid = romeMidnight(Date.UTC(2026, 11, 2, 10, 0));
+assert.equal(new Date(mid).toISOString(), '2026-12-01T23:00:00.000Z', 'mezzanotte di Roma in inverno');
+assert.equal(new Date(romeMidnight(Date.UTC(2026, 6, 2, 10, 0))).toISOString(), '2026-07-01T22:00:00.000Z', 'mezzanotte di Roma in estate');
+assert.deepEqual(parseLookup('2215 - VENEZIA S. LUCIA|2215-S02593-1764630000000\n').map((x) => [x.numero, x.origine, x.data]), [['2215', 'S02593', 1764630000000]]);
+assert.equal(parseLookup('2215 - VENEZIA S. LUCIA|2215-S02593')[0].origine, 'S02593', 'data mancante: usa la mezzanotte');
+
+let vtCalls = 0;
+globalThis.fetch = async (url) => {
+  url = String(url);
+  vtCalls++;
+  if (url.includes('cercaNumeroTrenoTrenoAutocomplete/2215')) return new Response('2215 - VENEZIA S. LUCIA|2215-S02593-1764630000000\n');
+  if (url.includes('cercaNumeroTrenoTrenoAutocomplete/9999')) return new Response('');
+  if (url.includes('andamentoTreno/S02593/2215/1764630000000')) {
+    return new Response(JSON.stringify({
+      numeroTreno: 2215, categoria: 'REG', origine: 'VENEZIA S. LUCIA', destinazione: 'TRIESTE C.LE', ritardo: 7,
+      stazioneUltimoRilevamento: 'MESTRE', oraUltimoRilevamento: 1764670000000, nonPartito: false, arrivato: false, provvedimento: 0,
+      fermate: [{ id: 'S02593', stazione: 'VENEZIA S. LUCIA', programmata: 1764669000000, partenzaReale: 1764669420000, binarioEffettivoPartenzaDescrizione: '5' }],
+    }));
+  }
+  return new Response('errore', { status: 500 });
+};
+body = await (await handle(req('/trains?numbers=2215,9999,abc,2215'))).json();
+assert.equal(body.trains['2215'].ritardo, 7);
+assert.equal(body.trains['2215'].ultimo.stazione, 'MESTRE');
+assert.equal(body.trains['2215'].fermate[0].binario, '5');
+assert.equal(body.trains['9999'], null, 'treno non trovato');
+assert.ok(!('abc' in body.trains), 'numeri non validi ignorati');
+const vtBefore = vtCalls;
+await (await handle(req('/trains?numbers=2215'))).json();
+assert.equal(vtCalls, vtBefore, 'secondo accesso dalla cache');
+console.log('ok treni');
 console.log('Tutti i test del proxy superati');

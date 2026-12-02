@@ -10,6 +10,9 @@ server, niente registrazione, nessun tracciamento.
 
 - **Partenze** da qualunque fermata, stazione o approdo: orario, ritardo, binario, corse soppresse,
   aggiornamento automatico ogni minuto. Filtro per **linea e direzione** (anche nei preferiti).
+- **Arrivi calcolati dal GPS**: dove il mezzo ha il GPS, l'orario di partenza in fermata e gli arrivi sulla pagina
+  della corsa sono calcolati dalla sua posizione reale lungo il percorso (etichetta «GPS»); per i treni si usa il
+  ritardo di ViaggiaTreno («RFI»). Anche «Scendo qui» usa queste previsioni.
 - **Avvisi di servizio** delle aziende (deviazioni, linee sospese) sulle fermate, sulle corse e nei percorsi.
 - **Scioperi collegati alla fermata**: se nei prossimi giorni c'è uno sciopero dell'azienda che passa di lì
   (o uno sciopero generale), compare un avviso sopra le partenze.
@@ -27,8 +30,11 @@ server, niente registrazione, nessun tracciamento.
   1. **GPS dell'azienda** (alone verde) – feed GTFS-RT VehiclePositions (ACTV bus e battelli, GTT, Roma, TEP Parma,
      Autolinee Toscane), letti direttamente dal browser quando l'azienda lo permette, altrimenti tramite il
      [proxy](proxy/README.md) facoltativo; la posizione viene agganciata al percorso;
-  2. **tempo reale di Transitous** (bordo pieno) – orari aggiornati con il ritardo, posizione calcolata lungo il percorso;
-  3. **orario programmato** (tratteggiato, semitrasparente).
+  2. **treni: ViaggiaTreno** (alone blu, tramite il proxy) – ritardo e ultimo rilevamento RFI, usati per spostare il treno lungo la linea;
+  3. **tempo reale di Transitous** (bordo pieno) – orari aggiornati con il ritardo, posizione calcolata lungo il percorso;
+  4. **orario programmato** (tratteggiato, semitrasparente).
+
+  I mezzi GPS hanno il colore della linea e una freccia con la direzione di marcia; quelli senza corsa (in deposito) non vengono mostrati.
 
   La stima tiene conto delle soste in fermata e di accelerazione/frenata, corregge l'orologio del dispositivo
   se è sfasato e sposta i marker in modo graduale.
