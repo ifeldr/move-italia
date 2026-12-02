@@ -146,4 +146,6 @@ scripts/copertura.py  generatore copertura
 
 ## Licenza
 
-Codice: MIT. I dati appartengono ai rispettivi titolari (vedi la pagina *Info* dell'app).
+Codice: MIT (vedi `LICENSE`). I dati appartengono ai rispettivi titolari: licenze e attribuzioni di
+ogni fonte (Transitous, OpenStreetMap, feed GPS delle aziende, scioperi, confini) sono in
+[docs/LICENZE.md](docs/LICENZE.md) e nella pagina *Info* dell'app.

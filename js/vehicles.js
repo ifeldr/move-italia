@@ -345,6 +345,22 @@ export async function fetchTrains(numbers, signal) {
   return out;
 }
 
+/** Attribuzioni (HTML) delle aziende i cui dati GPS sono mostrati. */
+export function gpsAttributions(gps) {
+  const ids = new Set(gps.map((g) => g.src));
+  return FEEDS.filter((f) => ids.has(f.id)).map((f) => `<a href="${f.attributionUrl}" target="_blank" rel="noopener">${esc(f.attribution)}</a>${f.license ? ` (${esc(f.license)})` : ''}`);
+}
+
+/** Aggiorna le attribuzioni GPS sul controllo Leaflet della mappa. */
+export function syncAttribution(map, gps, state = { current: [] }) {
+  if (!map.attributionControl) return state;
+  const next = gpsAttributions(gps);
+  for (const a of state.current) if (!next.includes(a)) map.attributionControl.removeAttribution(a);
+  for (const a of next) if (!state.current.includes(a)) map.attributionControl.addAttribution(a);
+  state.current = next;
+  return state;
+}
+
 const GPS_MAX_AGE = 120000;
 
 /** Indice dei veicoli GPS per id di corsa GTFS. */

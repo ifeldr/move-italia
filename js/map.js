@@ -6,7 +6,7 @@ import { t, tn } from './i18n.js';
 import { stopIcon, pictogram, uiIcon } from './icons.js';
 import { VEHICLE_PROXY } from './config.js';
 import {
-  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber, onViaggiaTreno,
+  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber, onViaggiaTreno, syncAttribution,
 } from './vehicles.js';
 
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
@@ -168,6 +168,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   // ---------------------------------------------------------- mezzi
   let trips = new Map();
   let trains = new Map();
+  let attr = { current: [] };
   let gps = [];
 
   const tripsVisible = () => opts().vehicles && map.getZoom() >= ZOOM_TRIPS;
@@ -198,6 +199,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
     if (!tripsVisible() || map.getZoom() < ZOOM_GPS || !gpsEnabled(bounds)) { gps = []; return; }
     try {
       gps = await fetchGps(bounds, signal);
+      attr = syncAttribution(map, gps, attr);
       drawVehicles();
     } catch { /* ignora */ }
   }

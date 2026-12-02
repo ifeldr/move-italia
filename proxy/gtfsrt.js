@@ -2,14 +2,39 @@
 // Modulo condiviso: lo usano sia il proxy (worker.js, server.mjs) sia il browser (js/vehicles.js),
 // che legge direttamente i feed delle aziende che lo permettono (CORS).
 
-// Feed aperti elencati in Transitland Atlas. Verifica le condizioni d'uso di ciascuno prima di attivarlo.
+// Feed elencati in Transitland Atlas, con licenza e attribuzione richiesta.
+// license: null = l'azienda non dichiara una licenza per il feed in tempo reale (vedi docs/LICENZE.md).
+// nonCommercial: l'azienda vieta l'uso commerciale senza autorizzazione.
 export const FEEDS = [
-  { id: 'actv-bus', name: 'ACTV bus (Venezia)', url: 'https://tpl.actv.it/aut/GTFSRT/vehiclePositions', bbox: [45.15, 11.95, 45.70, 12.65] },
-  { id: 'actv-nav', name: 'ACTV navigazione (Venezia)', url: 'https://tpl.actv.it/nav/GTFSRT/vehiclePositions', bbox: [45.15, 12.05, 45.60, 12.65] },
-  { id: 'gtt', name: 'GTT (Torino)', url: 'https://percorsieorari.gtt.to.it/das_gtfsrt/vehicle_position.aspx', bbox: [44.80, 7.30, 45.35, 8.00] },
-  { id: 'roma', name: 'Roma Mobilità (ATAC e altri)', url: 'https://romamobilita.it/sites/default/files/rome_rtgtfs_vehicle_positions_feed.pb', bbox: [41.55, 12.15, 42.20, 12.95] },
-  { id: 'tep', name: 'TEP (Parma)', url: 'https://temporeale.cl.tep.pr.it/temporeale/vehicle_positions.pb', bbox: [44.55, 9.95, 45.05, 10.65] },
-  { id: 'toscana', name: 'Autolinee Toscane (linee regionali)', url: 'https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs-rt/vehicle-positions', bbox: [42.20, 9.60, 44.50, 12.40] },
+  {
+    id: 'actv-bus', name: 'ACTV bus (Venezia)', url: 'https://tpl.actv.it/aut/GTFSRT/vehiclePositions', bbox: [45.15, 11.95, 45.70, 12.65],
+    license: null, licenseUrl: null, attribution: 'Dati: ACTV S.p.A.', attributionUrl: 'https://actv.avmspa.it',
+  },
+  {
+    id: 'actv-nav', name: 'ACTV navigazione (Venezia)', url: 'https://tpl.actv.it/nav/GTFSRT/vehiclePositions', bbox: [45.15, 12.05, 45.60, 12.65],
+    license: null, licenseUrl: null, attribution: 'Dati: ACTV S.p.A.', attributionUrl: 'https://actv.avmspa.it',
+  },
+  {
+    id: 'gtt', name: 'GTT (Torino)', url: 'https://percorsieorari.gtt.to.it/das_gtfsrt/vehicle_position.aspx', bbox: [44.80, 7.30, 45.35, 8.00],
+    license: 'CC BY 4.0', licenseUrl: 'http://aperto.comune.torino.it/dataset/feed-gtfs-real-time-trasporti-gtt',
+    attribution: 'Data source: GTT S.p.A. – Gruppo Torinese Trasporti', attributionUrl: 'https://www.gtt.to.it',
+    nonCommercial: true,
+  },
+  {
+    id: 'roma', name: 'Roma Mobilità (ATAC e altri)', url: 'https://romamobilita.it/sites/default/files/rome_rtgtfs_vehicle_positions_feed.pb', bbox: [41.55, 12.15, 42.20, 12.95],
+    license: 'CC BY 3.0 IT', licenseUrl: 'https://romamobilita.it/it/tecnologie/open-data',
+    attribution: 'Dati: Roma Servizi per la Mobilità', attributionUrl: 'https://romamobilita.it',
+  },
+  {
+    id: 'tep', name: 'TEP (Parma)', url: 'https://temporeale.cl.tep.pr.it/temporeale/vehicle_positions.pb', bbox: [44.55, 9.95, 45.05, 10.65],
+    license: 'CC BY 4.0', licenseUrl: 'https://temporeale.cl.tep.pr.it/',
+    attribution: 'Dati: TEP S.p.A.', attributionUrl: 'https://www.tep.pr.it',
+  },
+  {
+    id: 'toscana', name: 'Autolinee Toscane (linee regionali)', url: 'https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs-rt/vehicle-positions', bbox: [42.20, 9.60, 44.50, 12.40],
+    license: 'CC BY 4.0', licenseUrl: 'https://dati.toscana.it/dataset/rt-oraritr',
+    attribution: 'Dati: Regione Toscana – dati.toscana.it', attributionUrl: 'https://dati.toscana.it/',
+  },
 ];
 
 export const MAX_AGE_S = 300; // posizioni più vecchie di 5 minuti vengono scartate

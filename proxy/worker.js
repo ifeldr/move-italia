@@ -174,7 +174,7 @@ export async function handle(request, env = {}, ctx = undefined) {
   const feeds = FEEDS.filter((f) => !disabled.has(f.id));
 
   if (url.pathname === '/health' || url.pathname === '/') {
-    return json({ ok: true, app: 'move-italia-proxy', feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox })) }, 200, cors);
+    return json({ ok: true, app: 'move-italia-proxy', feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox, license: f.license, attribution: f.attribution })) }, 200, cors);
   }
   if (url.pathname === '/trains') {
     if ((env.DISABLE_TRAINS || '') === '1') return json({ generated: Date.now(), trains: {}, disabled: true }, 200, { ...cors, 'Cache-Control': 'public, max-age=3600' });
@@ -210,6 +210,8 @@ export async function handle(request, env = {}, ctx = undefined) {
     sources.push({
       id: f.id,
       name: f.name,
+      license: f.license,
+      attribution: f.attribution,
       ok: !entry.error,
       error: entry.error || undefined,
       count: list.length,

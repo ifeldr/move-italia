@@ -342,4 +342,13 @@ export const EN = {
   'Partenze dei treni dalle stazioni più vicine alla tua posizione': 'Train departures from the stations closest to you',
   'Ricerca delle stazioni vicine…': 'Finding nearby stations…',
   'Nessuna stazione ferroviaria entro circa 15 km.': 'No railway station within about 15 km.',
+  'semplificati': 'simplified',
+  'Elenco dei feed italiani per la pagina Copertura:': 'List of Italian feeds for the Coverage page:',
+  'Posizioni GPS dei mezzi': 'Vehicle GPS positions',
+  'Quando sono disponibili, le posizioni GPS arrivano direttamente dai feed pubblici delle aziende. Sulla mappa compare la fonte dei dati mostrati.': 'Where available, GPS positions come straight from the operators\' public feeds. The map shows the source of the data on screen.',
+  'licenza non indicata dall\'azienda': 'licence not stated by the operator',
+  'solo uso non commerciale': 'non-commercial use only',
+  'Software e caratteri': 'Software and fonts',
+  'Carattere': 'Font',
+  'tramite': 'via',
 };

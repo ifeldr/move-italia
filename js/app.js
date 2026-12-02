@@ -10,13 +10,14 @@ import {
 import { viewMap } from './map.js';
 import {
   buildTrips, fuse, fetchGps, gpsEnabled, gpsStatus, VehicleLayer, syncClock, now as clock,
-  gpsProgress, gpsEtaAt, stopIndex, gpsForTrip, fetchTrains, trainNumber, onViaggiaTreno,
+  gpsProgress, gpsEtaAt, stopIndex, gpsForTrip, fetchTrains, trainNumber, onViaggiaTreno, syncAttribution,
 } from './vehicles.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
 import { addBaseLayer, STYLES, getStyleChoice, setStyleChoice, basemapInfo } from './basemap.js';
 import { stopIcon, uiIcon, stopKind, pictogram } from './icons.js';
+import { FEEDS as GPS_FEEDS } from '../proxy/gtfsrt.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -998,6 +999,7 @@ function viewLine(tripId) {
   let vehLayer = null;
   let trips = new Map();
   let gps = [];
+  let attr = { current: [] };
   let leg = null;
   let stops = [];
   let bbox = null;
@@ -1053,7 +1055,7 @@ function viewLine(tripId) {
 
   const loadGps = async () => {
     if (!bbox || !gpsEnabled(bbox)) return;
-    try { gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal()); tick(); } catch { /* ignora */ }
+    try { gps = await fetchGps(bbox.map((x) => x.toFixed(4)), signal()); if (map) attr = syncAttribution(map, gps, attr); tick(); } catch { /* ignora */ }
   };
 
   const init = async () => {
@@ -1402,7 +1404,7 @@ async function viewStrikes() {
   document.title = `${t('Scioperi')} – Move Italia`;
   main.innerHTML = `<section class="page-head"><h1>${esc(t('Scioperi nei trasporti'))}</h1></section>
     <section class="card">
-      <p class="hint">${esc(t('Fonte: calendario della Commissione di Garanzia Scioperi (CGSSE), tramite i dati aperti di onData.'))}</p>
+      <p class="hint">${esc(t('Fonte: calendario della Commissione di Garanzia Scioperi (CGSSE), tramite i dati aperti di onData.'))} (<a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
       <input type="search" id="q" placeholder="${esc(t('Filtra per città, azienda, settore…'))}" aria-label="${esc(t('Filtra scioperi'))}">
       <div class="filters" id="filters"></div>
       <p class="muted" id="agg"></p>
@@ -1677,8 +1679,22 @@ function viewInfo() {
         ${esc(t('tile vettoriali nello schema'))} <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>,
         ${esc(t('dati'))} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">${esc(t('contributori di OpenStreetMap'))}</a>.</li>
       <li>${esc(t('Scioperi:'))} <a href="https://www.cgsse.it/calendario-scioperi" target="_blank" rel="noopener">${esc(t('Commissione di Garanzia Scioperi'))}</a>,
-        ${esc(t('dati raccolti da'))} <a href="https://github.com/ondata/liberiamoli-tutti" target="_blank" rel="noopener">onData – Liberiamoli tutti</a>.</li>
-      <li>${esc(t('Confini delle regioni:'))} <a href="https://github.com/openpolis/geojson-italy" target="_blank" rel="noopener">openpolis/geojson-italy</a>.</li>
+        ${esc(t('dati raccolti da'))} <a href="https://github.com/ondata/liberiamoli-tutti" target="_blank" rel="noopener">onData – Liberiamoli tutti</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a>).</li>
+      <li>${esc(t('Confini delle regioni:'))} <a href="https://github.com/openpolis/geojson-italy" target="_blank" rel="noopener">openpolis/geojson-italy</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a>), ${esc(t('semplificati'))}.</li>
+      <li>${esc(t('Elenco dei feed italiani per la pagina Copertura:'))} <a href="https://github.com/public-transport/transitous" target="_blank" rel="noopener">Transitous</a> (CC0).</li>
+    </ul>
+    <h2>${esc(t('Posizioni GPS dei mezzi'))}</h2>
+    <p>${esc(t('Quando sono disponibili, le posizioni GPS arrivano direttamente dai feed pubblici delle aziende. Sulla mappa compare la fonte dei dati mostrati.'))}</p>
+    <ul>${GPS_FEEDS.map((f) => `<li>${esc(f.name)}: <a href="${f.attributionUrl}" target="_blank" rel="noopener">${esc(f.attribution)}</a>
+      ${f.license ? `(<a href="${f.licenseUrl}" target="_blank" rel="noopener">${esc(f.license)}</a>)` : `(${esc(t('licenza non indicata dall\'azienda'))})`}${f.nonCommercial ? ` – ${esc(t('solo uso non commerciale'))}` : ''}</li>`).join('')}</ul>
+    <h2>${esc(t('Software e caratteri'))}</h2>
+    <ul>
+      <li><a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a> (BSD-2-Clause),
+        <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre GL JS</a> (BSD-3-Clause),
+        <a href="https://github.com/maplibre/maplibre-gl-leaflet" target="_blank" rel="noopener">maplibre-gl-leaflet</a> (ISC).</li>
+      <li>${esc(t('Carattere'))} <a href="https://github.com/itfoundry/Poppins" target="_blank" rel="noopener">Poppins</a> (SIL Open Font License 1.1), ${esc(t('tramite'))} Fontsource.</li>
     </ul>
     <p>${esc(t('La copertura dipende dai dati che le aziende pubblicano: dove non esiste un feed in tempo reale vengono mostrati gli orari programmati (indicati come «programmato»). Il pallino verde indica i dati in tempo reale.'))}
       <a href="#/copertura">${esc(t('Vedi la copertura per regione'))}</a>.</p>
