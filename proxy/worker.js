@@ -147,7 +147,7 @@ async function trainStatus(numero, ctx) {
 // ------------------------------------------------------------------ HTTP
 
 function corsHeaders(request, env) {
-  const allowed = (env.ALLOWED_ORIGINS || 'https://ifeldr.github.io,http://localhost:8000,http://127.0.0.1:8000')
+  const allowed = (env.ALLOWED_ORIGINS || 'https://lorenzogarbi.it,https://www.lorenzogarbi.it,https://ifeldr.github.io,http://localhost:8000,http://127.0.0.1:8000')
     .split(',').map((s) => s.trim());
   const origin = request.headers.get('Origin') || '';
   return {

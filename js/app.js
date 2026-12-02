@@ -1461,7 +1461,7 @@ function viewDiag() {
       });
       row(t('Proxy GPS'), ph.ok
         ? t('{u} risponde ({n} feed attivi, {ms} ms)', { u: VEHICLE_PROXY, n: ph.r.feeds.length, ms: ph.ms })
-        : `${VEHICLE_PROXY}: ${ph.e.message === 'Failed to fetch' ? t('non raggiungibile o bloccato dal browser (CORS)') : ph.e.message}. ${t('Controlla che su Cloudflare la cartella del progetto sia «proxy» e che ALLOWED_ORIGINS contenga questo sito.')}`, ph.ok);
+        : `${VEHICLE_PROXY}: ${ph.e.message === 'Failed to fetch' ? t('non raggiungibile o bloccato dal browser (CORS)') : ph.e.message}. ${t('Controlla che ALLOWED_ORIGINS in wrangler.toml contenga {o}.', { o: location.origin })}`, ph.ok);
     } else {
       row(t('Proxy GPS'), t('non configurato: solo feed leggibili direttamente dal browser'));
     }

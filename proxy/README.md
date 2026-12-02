@@ -82,6 +82,12 @@ docker run -d -p 8787:8787 -e ALLOWED_ORIGINS=https://ifeldr.github.io move-ital
 
 Il proxy deve essere raggiungibile in **HTTPS**, altrimenti il browser blocca le richieste dal sito.
 
+## Indirizzi autorizzati
+
+Il proxy risponde solo ai siti elencati in `ALLOWED_ORIGINS` (in `wrangler.toml`). Se il sito è raggiungibile da
+più indirizzi, per esempio un dominio personalizzato oltre a `ifeldr.github.io`, vanno elencati tutti.
+Se manca quello da cui apri il sito, la diagnostica segnala «bloccato dal browser (CORS)».
+
 ## API
 
 - `GET /vehicles?bbox=minLat,minLon,maxLat,maxLon[&feeds=id1,id2]` – veicoli nel rettangolo

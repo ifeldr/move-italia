@@ -307,4 +307,5 @@ export const EN = {
   'Treni (ViaggiaTreno)': 'Trains (ViaggiaTreno)',
   '{n}: ritardo {r} min, ultimo rilevamento {s}': '{n}: {r} min late, last detected at {s}',
   'nessun treno da controllare': 'no train to check',
+  'Controlla che ALLOWED_ORIGINS in wrangler.toml contenga {o}.': 'Check that ALLOWED_ORIGINS in wrangler.toml includes {o}.',
 };
