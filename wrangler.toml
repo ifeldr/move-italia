@@ -10,5 +10,6 @@ compatibility_date = "2026-11-01"
 ALLOWED_ORIGINS = "https://lorenzogarbi.it,https://www.lorenzogarbi.it,https://ifeldr.github.io,http://localhost:8000"
 # Feed da disattivare, es. "toscana,roma"
 DISABLED_FEEDS = ""
-# "1" per disattivare i treni da ViaggiaTreno
-DISABLE_TRAINS = ""
+# "1" per disattivare i treni da ViaggiaTreno.
+# Disattivato: ViaggiaTreno risponde 403 alle richieste che arrivano da Cloudflare.
+DISABLE_TRAINS = "1"

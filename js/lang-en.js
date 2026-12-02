@@ -309,4 +309,5 @@ export const EN = {
   'nessun treno da controllare': 'no train to check',
   'Controlla che ALLOWED_ORIGINS in wrangler.toml contenga {o}.': 'Check that ALLOWED_ORIGINS in wrangler.toml includes {o}.',
   'treno non trovato su ViaggiaTreno': 'train not found on ViaggiaTreno',
+  'disattivati nel proxy (DISABLE_TRAINS)': 'disabled in the proxy (DISABLE_TRAINS)',
 };

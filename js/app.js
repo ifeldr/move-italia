@@ -10,7 +10,7 @@ import {
 import { viewMap } from './map.js';
 import {
   buildTrips, fuse, fetchGps, gpsEnabled, gpsStatus, VehicleLayer, syncClock, now as clock,
-  gpsProgress, gpsEtaAt, stopIndex, gpsForTrip, fetchTrains, trainNumber,
+  gpsProgress, gpsEtaAt, stopIndex, gpsForTrip, fetchTrains, trainNumber, onViaggiaTreno,
 } from './vehicles.js';
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
@@ -713,7 +713,7 @@ function viewTrip(tripId, params) {
         gpsInfo = prog ? { prog, g } : null;
         changed = true;
       }
-      if (VEHICLE_PROXY && RAIL_MODES.has(leg.mode)) {
+      if (VEHICLE_PROXY && RAIL_MODES.has(leg.mode) && onViaggiaTreno(leg.displayName)) {
         const num = trainNumber(leg.displayName) || trainNumber(leg.tripShortName) || trainNumber(leg.routeShortName);
         if (num) { trainInfo = (await fetchTrains([num], signal())).get(num) || null; changed = true; }
       }
@@ -1428,7 +1428,7 @@ function viewDiag() {
       row(t('Partenze ({s})', { s: stop.name }), st.ok ? t('{n} partenze, {rt} in tempo reale, {ms} ms', { n: items.length, rt: items.filter((x) => x.realTime).length, ms: st.ms }) : st.e.message, st.ok);
       if (VEHICLE_PROXY) {
         const RAIL = ['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
-        const railOf = (list) => list.filter((x) => RAIL.includes(x.mode) && !x.cancelled)
+        const railOf = (list) => list.filter((x) => RAIL.includes(x.mode) && !x.cancelled && onViaggiaTreno(x.displayName))
           .map((x) => ({ x, n: trainNumber(x.displayName) || trainNumber(x.tripShortName) || trainNumber(x.routeShortName) }))
           .find((r) => r.n);
         let rail = railOf(items);
@@ -1444,11 +1444,14 @@ function viewDiag() {
           const desc = `${rail.n} [${[x.displayName, x.tripShortName, x.routeShortName, x.agencyName].filter(Boolean).join(' / ')}]`;
           // Chiamata diretta al proxy per vedere anche l'eventuale errore di ViaggiaTreno.
           const tr = await timed(async () => (await fetch(`${VEHICLE_PROXY.replace(/\/$/, '')}/trains?numbers=${rail.n}`, { cache: 'no-store' })).json());
+          if (tr.ok && tr.r.disabled) row(t('Treni (ViaggiaTreno)'), t('disattivati nel proxy (DISABLE_TRAINS)'));
+          else {
           const info = tr.ok && tr.r.trains ? tr.r.trains[rail.n] : null;
           const err = tr.ok ? (tr.r.errors && tr.r.errors[rail.n]) || t('treno non trovato su ViaggiaTreno') : tr.e.message;
           row(t('Treni (ViaggiaTreno)'), info
             ? t('{n}: ritardo {r} min, ultimo rilevamento {s}', { n: desc, r: info.ritardo, s: info.ultimo ? info.ultimo.stazione : '—' })
             : `${desc}: ${err}`, info ? true : false);
+          }
         } else row(t('Treni (ViaggiaTreno)'), t('nessun treno da controllare'));
       }
     }

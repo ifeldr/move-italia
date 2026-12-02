@@ -276,12 +276,16 @@ export async function fetchGps(bounds, signal) {
 
 const trainCache = new Map(); // numero -> { at, data }
 const TRAIN_TTL_MS = 60000;
-export const trainStatus = { last: null, error: null, count: 0 };
+export const trainStatus = { last: null, error: null, count: 0, disabled: false };
+
+// Solo le categorie Trenitalia sono su ViaggiaTreno (non Railjet, Italo, ecc.).
+const VT_CATEGORIES = /^(R|RV|REG|IC|ICN|FR|FA|FB|EC|EN|EXP|MET)\b/i;
+export const onViaggiaTreno = (label) => !label || VT_CATEGORIES.test(String(label).trim());
 
 /** Stato dei treni (ritardo, ultimo rilevamento) per i numeri indicati. Map numero -> dati. */
 export async function fetchTrains(numbers, signal) {
   const out = new Map();
-  if (!VEHICLE_PROXY) return out;
+  if (!VEHICLE_PROXY || trainStatus.disabled) return out;
   const wanted = [...new Set(numbers.filter(Boolean))];
   const missing = [];
   for (const n of wanted) {
@@ -293,6 +297,7 @@ export async function fetchTrains(numbers, signal) {
       const res = await fetch(`${VEHICLE_PROXY.replace(/\/$/, '')}/trains?numbers=${missing.slice(0, 10).join(',')}`, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (data.disabled) { trainStatus.disabled = true; return out; }
       for (const n of missing.slice(0, 10)) {
         const d = data.trains ? data.trains[n] : null;
         trainCache.set(n, { at: Date.now(), data: d || null });

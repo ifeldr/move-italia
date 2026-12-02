@@ -5,7 +5,7 @@ import { lineColors, lineBadge, modeLabel, timeCell } from './ui.js';
 import { t, tn } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
 import {
-  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber,
+  buildTrips, fuse, fetchGps, gpsEnabled, VehicleLayer, syncClock, now as clock, fetchTrains, trainNumber, onViaggiaTreno,
 } from './vehicles.js';
 
 const ITALIA = { center: [42.5, 12.5], zoom: 6 };
@@ -213,7 +213,7 @@ export function viewMap({ main, signal, addTimer, makeMap }) {
   async function loadTrains() {
     if (!VEHICLE_PROXY || !tripsVisible() || Date.now() - trainsAt < 55000) return;
     trainsAt = Date.now();
-    const nums = [...trips.values()].filter((tr) => RAIL_MODES.has(tr.mode)).map((tr) => trainNumber(tr.label)).filter(Boolean);
+    const nums = [...trips.values()].filter((tr) => RAIL_MODES.has(tr.mode) && onViaggiaTreno(tr.label)).map((tr) => trainNumber(tr.label)).filter(Boolean);
     if (!nums.length) return;
     try { trains = await fetchTrains(nums.slice(0, 10), signal); drawVehicles(); } catch { /* ignora */ }
   }

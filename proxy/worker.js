@@ -177,7 +177,7 @@ export async function handle(request, env = {}, ctx = undefined) {
     return json({ ok: true, app: 'move-italia-proxy', feeds: feeds.map((f) => ({ id: f.id, name: f.name, bbox: f.bbox })) }, 200, cors);
   }
   if (url.pathname === '/trains') {
-    if ((env.DISABLE_TRAINS || '') === '1') return json({ generated: Date.now(), trains: {} }, 200, cors);
+    if ((env.DISABLE_TRAINS || '') === '1') return json({ generated: Date.now(), trains: {}, disabled: true }, 200, { ...cors, 'Cache-Control': 'public, max-age=3600' });
     const numbers = [...new Set((url.searchParams.get('numbers') || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,6}$/.test(x)))].slice(0, MAX_TRAINS);
     const trains = {};
     const errors = {};

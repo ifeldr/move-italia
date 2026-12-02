@@ -30,7 +30,8 @@ server, niente registrazione, nessun tracciamento.
   1. **GPS dell'azienda** (alone verde) – feed GTFS-RT VehiclePositions (ACTV bus e battelli, GTT, Roma, TEP Parma,
      Autolinee Toscane), letti direttamente dal browser quando l'azienda lo permette, altrimenti tramite il
      [proxy](proxy/README.md) facoltativo; la posizione viene agganciata al percorso;
-  2. **treni: ViaggiaTreno** (alone blu, tramite il proxy) – ritardo e ultimo rilevamento RFI, usati per spostare il treno lungo la linea;
+  2. **treni: ViaggiaTreno** (alone blu, tramite il proxy) – ritardo e ultimo rilevamento RFI; *al momento disattivato*,
+     perché ViaggiaTreno rifiuta le richieste da Cloudflare;
   3. **tempo reale di Transitous** (bordo pieno) – orari aggiornati con il ritardo, posizione calcolata lungo il percorso;
   4. **orario programmato** (tratteggiato, semitrasparente).
 

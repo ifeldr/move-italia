@@ -1,7 +1,8 @@
 # Proxy GPS per Move Italia
 
-Oltre al GPS dei bus e dei battelli, il proxy legge anche lo stato dei **treni** da ViaggiaTreno
-(API non ufficiale del sito viaggiatreno.it: può cambiare senza preavviso).
+Il proxy contiene anche il codice per leggere lo stato dei **treni** da ViaggiaTreno, ma è **disattivato**
+(`DISABLE_TRAINS = "1"`): ViaggiaTreno risponde 403 alle richieste che arrivano da Cloudflare.
+I treni usano quindi il tempo reale di Transitous.
 
 Alcune aziende pubblicano la **posizione GPS** dei mezzi (feed GTFS-RT *VehiclePositions*).
 

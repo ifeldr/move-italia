@@ -130,5 +130,7 @@ assert.ok(!('abc' in body.trains), 'numeri non validi ignorati');
 const vtBefore = vtCalls;
 await (await handle(req('/trains?numbers=2215'))).json();
 assert.equal(vtCalls, vtBefore, 'secondo accesso dalla cache');
+const off = await (await handle(req('/trains?numbers=2215'), { DISABLE_TRAINS: '1' })).json();
+assert.equal(off.disabled, true, 'treni disattivabili');
 console.log('ok treni');
 console.log('Tutti i test del proxy superati');
