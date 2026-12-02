@@ -335,4 +335,11 @@ export const EN = {
   'Programmato': 'Scheduled',
   'Orario ufficiale': 'Timetable',
   'Da fermate, indirizzi o dalla tua posizione': 'From stops, addresses or your location',
+  'Home': 'Home',
+  'Tabelloni delle stazioni': 'Station boards',
+  'Tabellone a schermo intero': 'Full-screen board',
+  'Mostra le stazioni vicino a te': 'Show stations near you',
+  'Partenze dei treni dalle stazioni più vicine alla tua posizione': 'Train departures from the stations closest to you',
+  'Ricerca delle stazioni vicine…': 'Finding nearby stations…',
+  'Nessuna stazione ferroviaria entro circa 15 km.': 'No railway station within about 15 km.',
 };

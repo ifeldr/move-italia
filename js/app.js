@@ -16,7 +16,7 @@ import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
 import { addBaseLayer, STYLES, getStyleChoice, setStyleChoice, basemapInfo } from './basemap.js';
-import { stopIcon, uiIcon } from './icons.js';
+import { stopIcon, uiIcon, stopKind, pictogram } from './icons.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -235,6 +235,8 @@ function viewHome() {
       <a class="cta primary" href="#/mappa">${uiIcon('pin', 18)} ${esc(t('Mappa live'))}</a>
     </div>
     <div id="strike"></div>
+    <h2 class="sec-title teal">${pictogram('train', 18)} ${esc(t('Tabelloni delle stazioni'))}</h2>
+    <div id="boards" class="boards"></div>
     <button class="alert-row" id="near" type="button">
       <span class="ar-ico">${uiIcon('near')}</span>
       <span class="ar-text"><b>${esc(t('Fermate vicino a me'))}</b><small>${esc(t('Usa la posizione del dispositivo'))}</small></span>
@@ -276,6 +278,7 @@ function viewHome() {
   else main.querySelector('#recWrap').remove();
 
   main.querySelector('#near').addEventListener('click', () => nearby(main.querySelector('#nearList')));
+  homeBoards(main.querySelector('#boards'));
   if (fav.length) {
     loadFavNext(fav);
     every(REFRESH_MS, () => loadFavNext(fav));
@@ -346,6 +349,102 @@ async function nearby(box) {
   } catch (e) {
     if (!isAbort(e)) box.innerHTML = errorBox(e);
   }
+}
+
+// ---------------------------------------------------------------- TABELLONI DELLE STAZIONI (home)
+
+const RAIL_MODES_ALL = ['RAIL', 'HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
+const HOME_POS_KEY = 'home-posizione';
+
+/** Stazioni ferroviarie più vicine: prima entro ~6 km, poi entro ~18 km. */
+async function nearestStations(me, max = 2) {
+  for (const d of [0.055, 0.16]) {
+    const stops = await api.stopsInBox(`${me.lat - d},${me.lon - d * 1.4}`, `${me.lat + d},${me.lon + d * 1.4}`, { signal: signal() });
+    const best = new Map();
+    for (const s of stops || []) {
+      if (stopKind(s) !== 'train') continue;
+      const id = s.parentId || s.stopId;
+      if (!id) continue;
+      const dist = distanceM(me, s);
+      const key = s.name;
+      const prev = best.get(key);
+      if (!prev || dist < prev.dist) best.set(key, { id, name: s.name, dist, lat: s.lat, lon: s.lon });
+    }
+    const list = [...best.values()].sort((a, b) => a.dist - b.dist).slice(0, max);
+    if (list.length) return list;
+  }
+  return [];
+}
+
+function boardCard(st, deps) {
+  const rail = deps.filter((x) => RAIL_MODES_ALL.includes(x.mode));
+  const rows = (rail.length ? rail : deps).filter((x) => new Date(x.place.departure || x.place.scheduledDeparture).getTime() > Date.now() - 30000).slice(0, 5);
+  const row = (x) => {
+    const sched = x.place.scheduledDeparture || x.place.departure;
+    const d = x.realTime ? Math.round((new Date(x.place.departure) - new Date(x.place.scheduledDeparture)) / 60000) : 0;
+    const cancelled = x.cancelled || x.tripCancelled;
+    const state = cancelled ? `<span class="tag bad">${esc(t('Soppressa'))}</span>`
+      : d > 0 ? `<span class="hb-late">+${d}′</span>` : x.realTime ? `<span class="hb-ok">${esc(t('in orario'))}</span>` : '';
+    const track = x.place.track || x.place.scheduledTrack;
+    return `<a class="hb-row${cancelled ? ' is-cancelled' : ''}" href="#/corsa/${encodeURIComponent(x.tripId)}?da=${encodeURIComponent(x.place.stopId || st.id)}">
+      <span class="hb-time">${esc(fmtTime(sched))}</span>
+      ${lineBadge(x)}
+      <span class="hb-dest">${esc(dirOf(x))}</span>
+      <span class="hb-side">${track ? `<span class="hb-track">${esc(track)}</span>` : ''}${state}</span>
+    </a>`;
+  };
+  return `<section class="card home-board">
+    <a class="hb-head" href="${stopHref({ id: st.id, name: st.name })}">
+      <span class="hb-ico">${pictogram('train', 18)}</span>
+      <span class="hb-title"><b>${esc(st.name)}</b><small>${esc(fmtDistance(st.dist))} · ${esc(t('Partenze'))}</small></span>
+      <span class="chev">›</span>
+    </a>
+    ${rows.length ? `<div class="hb-cols"><span>${esc(t('Ora'))}</span><span></span><span>${esc(t('Destinazione'))}</span><span>${esc(t('Bin.'))}</span></div>${rows.map(row).join('')}`
+      : `<p class="hint">${esc(t('Nessuna partenza nelle prossime ore.'))}</p>`}
+    <a class="hb-more" href="#/tabellone/${encodeURIComponent(st.id)}?n=${encodeURIComponent(st.name)}">${esc(t('Tabellone a schermo intero'))} ›</a>
+  </section>`;
+}
+
+/** Sezione della home con i tabelloni delle stazioni vicine. */
+async function homeBoards(box) {
+  const ask = () => {
+    box.innerHTML = `<button class="alert-row" type="button" id="boardsGo">
+      <span class="ar-ico">${uiIcon('locate')}</span>
+      <span class="ar-text"><b>${esc(t('Mostra le stazioni vicino a te'))}</b><small>${esc(t('Partenze dei treni dalle stazioni più vicine alla tua posizione'))}</small></span>
+      <span class="chev">›</span></button>`;
+    box.querySelector('#boardsGo').addEventListener('click', () => { store.set(HOME_POS_KEY, true); run(); });
+  };
+  let stations = null;
+  const refresh = async () => {
+    if (!stations || !stations.length) return;
+    const html = await Promise.all(stations.map(async (st) => {
+      try {
+        const res = await api.stoptimes(st.id, { n: 30, signal: signal() });
+        return boardCard(st, res.stopTimes || []);
+      } catch (e) {
+        if (isAbort(e)) throw e;
+        return `<section class="card home-board"><b>${esc(st.name)}</b>${errorBox(e)}</section>`;
+      }
+    }));
+    box.innerHTML = html.join('');
+  };
+  const run = async () => {
+    box.innerHTML = loading(t('Ricerca delle stazioni vicine…'));
+    try {
+      const me = await getPosition();
+      stations = await nearestStations(me);
+      if (!stations.length) { box.innerHTML = `<section class="card"><p class="hint">${esc(t('Nessuna stazione ferroviaria entro circa 15 km.'))}</p></section>`; return; }
+      await refresh();
+      every(REFRESH_MS, refresh);
+    } catch (e) {
+      if (isAbort(e)) return;
+      box.innerHTML = `<section class="card">${errorBox(e)}</section>`;
+    }
+  };
+  // Se il permesso di posizione è già stato dato, i tabelloni compaiono subito; altrimenti si chiede con un pulsante.
+  let granted = false;
+  try { granted = navigator.permissions && (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { /* non supportato */ }
+  if (granted || store.get(HOME_POS_KEY, false)) run(); else ask();
 }
 
 // ---------------------------------------------------------------- FERMATA

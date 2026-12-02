@@ -657,3 +657,26 @@ nav.tabs svg { width: 22px; height: 22px; }
 .mins { color: var(--text); }
 .mins.rt, .next b.live { color: var(--primary-strong); }
 .next b { color: var(--text); }
+
+/* tabelloni delle stazioni in home */
+.boards { display: grid; gap: 12px; margin-bottom: 10px; }
+@media (min-width: 900px) { .boards { grid-template-columns: 1fr 1fr; } }
+.home-board { padding: 12px 14px; margin: 0; }
+.hb-head { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; margin-bottom: 8px; }
+.hb-ico { width: 36px; height: 36px; border-radius: 10px; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; flex: none; }
+@media (prefers-color-scheme: dark) { .hb-ico { background: rgba(22,163,74,.2); color: #4ade80; } }
+.hb-title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hb-title b { font-weight: 700; }
+.hb-title small { color: var(--muted); font-size: .78rem; }
+.hb-cols, .hb-row { display: grid; grid-template-columns: 46px auto 1fr auto; gap: 8px; align-items: center; }
+.hb-cols { font-size: .65rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 0 2px 4px; border-bottom: 1px solid var(--line); }
+.hb-row { padding: 7px 2px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .9rem; }
+.hb-row .badge { height: 22px; line-height: 22px; font-size: .72rem; min-width: 0; }
+.hb-time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.hb-dest { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb-side { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.hb-track { font-weight: 700; font-size: .75rem; border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.hb-late { color: var(--warn); font-weight: 700; font-size: .8rem; }
+.hb-ok { color: var(--ok); font-weight: 600; font-size: .72rem; }
+.hb-row.is-cancelled .hb-dest { text-decoration: line-through; color: var(--muted); }
+.hb-more { display: block; text-align: right; font-size: .82rem; font-weight: 600; margin-top: 8px; text-decoration: none; color: var(--primary); }

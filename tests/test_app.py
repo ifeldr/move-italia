@@ -142,7 +142,7 @@ def api(route):
     elif "map/trips" in url:
         body = SEGMENTS
     elif "map/stops" in url:
-        body = [STOPS[0], STOPS[1]]
+        body = [STOPS[0], STOPS[1], {"name": "Venezia Mestre", "stopId": "st_1", "lat": 45.482, "lon": 12.232, "modes": ["REGIONAL_RAIL", "BUS"]}]
     elif "map/routes" in url:
         body = {"routes": [], "polylines": [], "stops": [], "zoomFiltered": False}
     else:
@@ -226,6 +226,18 @@ def main():
         pg.wait_for_selector(".fav-next .next")
         check("prossime partenze nei preferiti", "Venezia" in pg.inner_text(".fav-next"))
 
+        print("Home: tabelloni delle stazioni vicine")
+        ctx.grant_permissions(["geolocation"], origin=BASE.rstrip("/"))
+        ctx.set_geolocation({"latitude": 45.481, "longitude": 12.231})
+        pg.goto(BASE + "#/")
+        pg.wait_for_selector("#boardsGo, .home-board", timeout=10000)
+        if pg.locator("#boardsGo").count():
+            pg.click("#boardsGo")  # primo uso: l'utente chiede di usare la posizione
+        pg.wait_for_selector(".home-board .hb-row", timeout=10000)
+        check("tabellone della stazione più vicina", "Venezia Mestre" in pg.inner_text(".home-board") and "Trieste" in pg.inner_text(".home-board"), pg.inner_text("#boards")[:120])
+        check("solo i treni nel tabellone di stazione", pg.locator(".home-board .hb-row").count() == 1)
+        check("menu: Home", "Home" in pg.inner_text("nav.tabs"))
+
         print("Tabellone")
         pg.goto(BASE + "#/tabellone/it_1?n=Mestre%20Centro")
         pg.wait_for_selector(".board-table .b-dest")
@@ -297,7 +309,7 @@ def main():
         print("Inglese")
         pg.goto(BASE + "#/info")
         pg.click("[data-lang=en]")
-        check("menu in inglese", "Departures" in pg.inner_text("nav.tabs"))
+        check("menu in inglese", "Journey" in pg.inner_text("nav.tabs"))
         pg.goto(BASE + "#/fermata/it_1?n=Mestre%20Centro")
         pg.wait_for_selector(".dep")
         check("fermata in inglese", "Refresh" in pg.inner_text("main"))
