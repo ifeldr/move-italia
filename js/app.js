@@ -15,6 +15,7 @@ import {
 import { loadStrikes, isoDay, strikesForStop, strikeNotice } from './scioperi.js';
 import { t, tn, lang, setLang, locale, translateStatic } from './i18n.js';
 import { VEHICLE_PROXY } from './config.js';
+import { addBaseLayer, STYLES, getStyleChoice, setStyleChoice, basemapInfo } from './basemap.js';
 
 const main = document.getElementById('main');
 const REFRESH_MS = 60000;
@@ -46,10 +47,7 @@ function every(ms, fn) {
 function makeMap(el) {
   if (!window.L) { el.remove(); return null; }
   const map = L.map(el, { zoomControl: true, attributionControl: true });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map);
+  addBaseLayer(map);
   view.maps.push(map);
   return map;
 }
@@ -1468,7 +1466,8 @@ function viewDiag() {
     }
     const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
     row(t('App installabile / offline'), sw ? t('service worker attivo') : t('service worker non attivo'), !!sw);
-    row(t('Mappa'), window.L ? `Leaflet ${L.version}` : t('libreria non caricata'), !!window.L);
+    row(t('Mappa'), window.L ? `Leaflet ${L.version}${window.maplibregl ? ` + MapLibre ${maplibregl.getVersion ? maplibregl.getVersion() : ''}` : ''}` : t('libreria non caricata'), !!window.L);
+    row(t('Mappa di base'), basemapInfo.engine ? `${basemapInfo.engine}${basemapInfo.style ? ` · ${basemapInfo.style}` : ''}${basemapInfo.error ? ` · ${basemapInfo.error}` : ''}` : t('non ancora aperta in questa sessione'), basemapInfo.engine ? !basemapInfo.error : null);
     const skew = await syncClock();
     row(t('Orologio del dispositivo'), Math.abs(skew) < 5000 ? t('corretto') : t('sfasato di {s} secondi (corretto in automatico sulla mappa)', { s: Math.round(skew / 1000) }), Math.abs(skew) < 5000 ? true : null);
     if (VEHICLE_PROXY) {
@@ -1522,6 +1521,14 @@ function viewInfo() {
       <button class="btn small ${it ? 'secondary' : ''}" data-lang="en">English</button>
     </div>
   </section>
+  <section class="card">
+    <h1>${esc(t('Stile della mappa'))}</h1>
+    <select id="mapStyle" aria-label="${esc(t('Stile della mappa'))}">
+      <option value="auto">${esc(t('Automatico (chiaro o scuro come il dispositivo)'))}</option>
+      ${Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${esc(t(v.name))}</option>`).join('')}
+    </select>
+    <p class="hint">${esc(t('Mappe vettoriali di OpenFreeMap: gratuite, senza registrazione e senza limiti di visualizzazioni.'))}</p>
+  </section>
   <section class="card prose">
     <h1>${esc(t('Informazioni'))}</h1>
     ${it ? `<p><b>Move Italia</b> è un progetto personale, gratuito e open source per consultare partenze, corse e percorsi
@@ -1534,7 +1541,9 @@ function viewInfo() {
       <li>${esc(t('Orari, tempo reale e calcolo dei percorsi:'))} <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>,
         ${esc(t('servizio comunitario basato su'))} <a href="https://github.com/motis-project/motis" target="_blank" rel="noopener">MOTIS</a>.
         ${esc(t('Elenco delle fonti e licenze:'))} <a href="https://transitous.org/sources/" target="_blank" rel="noopener">transitous.org/sources</a>.</li>
-      <li>${esc(t('Mappe:'))} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">${esc(t('contributori di OpenStreetMap'))}</a>.</li>
+      <li>${esc(t('Mappe:'))} <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>,
+        ${esc(t('tile vettoriali nello schema'))} <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>,
+        ${esc(t('dati'))} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">${esc(t('contributori di OpenStreetMap'))}</a>.</li>
       <li>${esc(t('Scioperi:'))} <a href="https://www.cgsse.it/calendario-scioperi" target="_blank" rel="noopener">${esc(t('Commissione di Garanzia Scioperi'))}</a>,
         ${esc(t('dati raccolti da'))} <a href="https://github.com/ondata/liberiamoli-tutti" target="_blank" rel="noopener">onData – Liberiamoli tutti</a>.</li>
       <li>${esc(t('Confini delle regioni:'))} <a href="https://github.com/openpolis/geojson-italy" target="_blank" rel="noopener">openpolis/geojson-italy</a>.</li>
@@ -1549,6 +1558,9 @@ function viewInfo() {
     <h2>Privacy</h2>
     <p>${esc(t('Nessuna registrazione, nessun tracciamento. Preferiti e ricerche recenti restano solo nel tuo browser. Le ricerche vengono inviate a Transitous per ottenere i risultati; la posizione viene usata solo quando la richiedi.'))}</p>
   </section>`;
+  const ms = main.querySelector('#mapStyle');
+  ms.value = getStyleChoice();
+  ms.addEventListener('change', () => setStyleChoice(ms.value));
   main.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
     setLang(b.dataset.lang);
     translateStatic();

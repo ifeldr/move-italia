@@ -54,7 +54,7 @@ server, niente registrazione, nessun tracciamento.
 |---|---|
 | Orari, tempo reale, percorsi | API pubblica di [Transitous](https://transitous.org) (MOTIS 2), chiamata direttamente dal browser |
 | Interfaccia | HTML/CSS/JavaScript senza build, servito da GitHub Pages |
-| Mappe | [Leaflet](https://leafletjs.com) + tile [OpenStreetMap](https://www.openstreetmap.org/copyright) |
+| Mappe | [Leaflet](https://leafletjs.com) + [MapLibre GL](https://maplibre.org) con le mappe vettoriali di [OpenFreeMap](https://openfreemap.org) (schema [OpenMapTiles](https://www.openmaptiles.org/), dati [OpenStreetMap](https://www.openstreetmap.org/copyright)); se il browser non supporta WebGL, tile raster di OpenStreetMap. Stile scelto in *Info* |
 | Scioperi | GitHub Actions (`scripts/scioperi.py`) genera `data/scioperi.json` tre volte al giorno dal CSV di [onData](https://github.com/ondata/liberiamoli-tutti) |
 | Copertura | GitHub Actions (`scripts/copertura.py`) genera `data/copertura.json` ogni lunedì da `feeds/it.json` di Transitous; confini regionali da [openpolis](https://github.com/openpolis/geojson-italy) |
 

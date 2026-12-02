@@ -20,6 +20,7 @@ for (const f of readdirSync(join(root, 'js'))) {
     if (block) for (const m of block[1].matchAll(/:\s*'([^']+)'/g)) keys.add(m[1]);
   }
   for (const m of src.matchAll(/label: '([^']+)'/g)) keys.add(m[1]);
+  for (const m of src.matchAll(/\bname: '([^']+)', url:/g)) keys.add(m[1]);
 }
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 for (const m of html.matchAll(/data-i18n[^>]*>([^<]+)</g)) keys.add(m[1].trim());
