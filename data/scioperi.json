@@ -1,5 +1,5 @@
 {
- "aggiornato": "2026-12-01T14:30:01+00:00",
+ "aggiornato": "2026-12-04T13:55:40+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
   {
@@ -103,6 +103,26 @@
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383242"
   },
   {
+   "dal": "2026-12-15",
+   "al": "2026-12-15",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "CSP",
+   "sindacato": "Filt Cgil, Fit Cisl, Uiltrasporti",
+   "ambito": "CIVITAVECCHIA",
+   "modalita": "dalle ore 8.30 alle ore 12.30",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383752"
+  },
+  {
+   "dal": "2026-12-15",
+   "al": "2026-12-15",
+   "settore": "Trasporto pubblico locale, Regioni e autonomie Locali",
+   "azienda": "CSP",
+   "sindacato": "Usb Lavoro Privato",
+   "ambito": "CIVITAVECCHIA",
+   "modalita": "trasporto pubblico locale dalle ore 8.30 alle ore 12.30.trasporto scolastico e disabili sarà garantito il trasporto all'entrata del mattino",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383748"
+  },
+  {
    "dal": "2026-12-16",
    "al": "2026-12-16",
    "settore": "Trasporto ferroviario",
@@ -141,6 +161,16 @@
    "ambito": "NAPOLI",
    "modalita": "intera giornata nel rispetto delle fasce di garanzia",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383498"
+  },
+  {
+   "dal": "2026-12-16",
+   "al": "2026-12-16",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "AMC",
+   "sindacato": "Filt Cgil",
+   "ambito": "CASALE MONFERRATO",
+   "modalita": "dalle ore 9.00 alle ore 11.30",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383677"
   },
   {
    "dal": "2026-12-16",
