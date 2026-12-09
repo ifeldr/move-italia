@@ -1,7 +1,17 @@
 {
- "aggiornato": "2026-12-06T13:42:49+00:00",
+ "aggiornato": "2026-12-09T18:03:54+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
+  {
+   "dal": "2026-12-11",
+   "al": "2026-12-11",
+   "settore": "Trasporto aereo",
+   "azienda": "SECURPOL",
+   "sindacato": "Uiltucs",
+   "ambito": "PALERMO",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383827"
+  },
   {
    "dal": "2026-12-14",
    "al": "2026-12-14",
@@ -107,6 +117,16 @@
    "al": "2026-12-16",
    "settore": "Trasporto ferroviario",
    "azienda": "ITALO NTV",
+   "sindacato": "Fast Confsal",
+   "ambito": "NAZIONALE",
+   "modalita": "dalle ore 9.01 alle ore 16.59",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383823"
+  },
+  {
+   "dal": "2026-12-16",
+   "al": "2026-12-16",
+   "settore": "Trasporto ferroviario",
+   "azienda": "ITALO NTV",
    "sindacato": "Filt Cgil, Fit Cisl, Ugl Ferrovieri",
    "ambito": "NAZIONALE",
    "modalita": "dalle ore 9.01 alle ore 16.59",
@@ -161,6 +181,26 @@
    "ambito": "GENOVA",
    "modalita": "dalle ore 11.30 alle ore 15.30",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383571"
+  },
+  {
+   "dal": "2026-12-16",
+   "al": "2026-12-16",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "AUTOLINEE TOSCANE",
+   "sindacato": "Cobas Lavoro Privato",
+   "ambito": "FIRENZE",
+   "modalita": "dalle ore 16.00 alle ore 20.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383830"
+  },
+  {
+   "dal": "2026-12-16",
+   "al": "2026-12-16",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "EAV",
+   "sindacato": "Orsa",
+   "ambito": "NAPOLI",
+   "modalita": "dalle ore 19.45 alle ore 23.45",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383821"
   },
   {
    "dal": "2026-12-16",
