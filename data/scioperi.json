@@ -1,16 +1,16 @@
 {
- "aggiornato": "2026-12-09T18:03:54+00:00",
+ "aggiornato": "2026-12-13T19:16:08+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
   {
-   "dal": "2026-12-11",
-   "al": "2026-12-11",
-   "settore": "Trasporto aereo",
-   "azienda": "SECURPOL",
-   "sindacato": "Uiltucs",
-   "ambito": "PALERMO",
-   "modalita": "intera giornata",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383827"
+   "dal": "2026-12-12",
+   "al": "2026-12-12",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "AMT",
+   "sindacato": "Filt Cgil, Fit Cisl, Uiltrasporti, Faisa Cisal",
+   "ambito": "GENOVA",
+   "modalita": "dalle ore 11:00 alle ore 15.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383929"
   },
   {
    "dal": "2026-12-14",
@@ -221,6 +221,56 @@
    "ambito": "NAZIONALE",
    "modalita": "astensione di mezzo turno per ogni turno di lavoro",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383453"
+  },
+  {
+   "dal": "2027-01-08",
+   "al": "2027-01-08",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "GEST",
+   "sindacato": "Cobas Lavoro Privato",
+   "ambito": "FIRENZE",
+   "modalita": "24 ore fasce garantite 6:30-9:30 e 17:00-20:00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383859"
+  },
+  {
+   "dal": "2027-01-10",
+   "al": "2027-01-10",
+   "settore": "Trasporto ferroviario",
+   "azienda": "GRUPPO FSI, RFI",
+   "sindacato": "Cobas",
+   "ambito": "NAZIONALE",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383716"
+  },
+  {
+   "dal": "2027-01-10",
+   "al": "2027-01-10",
+   "settore": "Trasporto ferroviario",
+   "azienda": "GRUPPO FSI, RFI",
+   "sindacato": "Assemblea Nazionale Lavoratori Manutenzione",
+   "ambito": "NAZIONALE",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383710"
+  },
+  {
+   "dal": "2027-01-10",
+   "al": "2027-01-10",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "AMAT",
+   "sindacato": "Cub Trasporti",
+   "ambito": "PALERMO",
+   "modalita": "dalle ore 09.30 alle ore 17.30",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383536"
+  },
+  {
+   "dal": "2027-01-11",
+   "al": "2027-01-11",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "FERROVIE DEL SUD EST",
+   "sindacato": "Filt Cgil, Fit Cisl, Faisa Cisal, Uiltrasporti",
+   "ambito": "BARI",
+   "modalita": "fasce orarie garantite dalle ore 5.00 alle ore 7.59 e dalle 12.30 alle 15.29",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383666"
   }
  ]
 }
