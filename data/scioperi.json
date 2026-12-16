@@ -1,5 +1,5 @@
 {
- "aggiornato": "2026-12-16T00:32:41+00:00",
+ "aggiornato": "2026-12-16T15:29:18+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
   {
@@ -211,6 +211,96 @@
    "ambito": "BARI",
    "modalita": "fasce orarie garantite dalle ore 5.00 alle ore 7.59 e dalle 12.30 alle 15.29",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383666"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "NAZIONALE",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382318"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "TECHNO SKY",
+   "sindacato": "Uiltrasporti",
+   "ambito": "NAZIONALE",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382328"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "ROMA",
+   "modalita": "dalle ore 13.00 alle ore 17.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383741"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "PADOVA",
+   "modalita": "dalle ore 13.00 alle ore 17.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383069"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "MILANO",
+   "modalita": "dalle ore 00.00 alle ore 24.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382895"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "NAPOLI",
+   "modalita": "dalle ore 00.00 alle ore 24.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382777"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "ENAV",
+   "sindacato": "Uiltrasporti",
+   "ambito": "BARI",
+   "modalita": "dalle ore 00.00 alle ore 24.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382775"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto aereo",
+   "azienda": "SECURPOL",
+   "sindacato": "Uiltucs",
+   "ambito": "PALERMO",
+   "modalita": "intera giornata",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383883"
+  },
+  {
+   "dal": "2027-01-15",
+   "al": "2027-01-15",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "ANM",
+   "sindacato": "Filt Cgil, Fit Cisl, Uiltrasporti, Ugl Fna, Faisa Cisal",
+   "ambito": "NAPOLI",
+   "modalita": "dalle ore 11.00 alle ore 15.00",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383180"
   }
  ]
 }
