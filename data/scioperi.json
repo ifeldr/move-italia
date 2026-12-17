@@ -1,57 +1,7 @@
 {
- "aggiornato": "2026-12-16T15:29:18+00:00",
+ "aggiornato": "2026-12-17T11:04:41+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
-  {
-   "dal": "2026-12-15",
-   "al": "2026-12-15",
-   "settore": "Taxi",
-   "azienda": "SERVIZIO TAXI",
-   "sindacato": "Uti, Ugl Taxi, Federtaxi Cisal, Claai, Fast Confsal Taxi, Usb Taxi, Filt Cgil Taxi, Atlt, Consultaxi, Sul Taxi, Ati Taxi, Uritaxi, Orsa Taxi, Unimpresa, Sitan, Satam, Tam, Uiltrasporti",
-   "ambito": "NAZIONALE",
-   "modalita": "dalle ore 8.00 alle ore 22.00",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382881"
-  },
-  {
-   "dal": "2026-12-15",
-   "al": "2026-12-15",
-   "settore": "Trasporto aereo",
-   "azienda": "ENAV",
-   "sindacato": "Uiltrasporti",
-   "ambito": "BOLOGNA",
-   "modalita": "dalle ore 00:00 alle ore 24:00",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382185"
-  },
-  {
-   "dal": "2026-12-15",
-   "al": "2026-12-15",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "AMC",
-   "sindacato": "Filt Cgil",
-   "ambito": "CASALE MONFERRATO",
-   "modalita": "dalle ore 9.00 alle ore 11.30",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383242"
-  },
-  {
-   "dal": "2026-12-15",
-   "al": "2026-12-15",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "CSP",
-   "sindacato": "Filt Cgil, Fit Cisl, Uiltrasporti",
-   "ambito": "CIVITAVECCHIA",
-   "modalita": "dalle ore 8.30 alle ore 12.30",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383752"
-  },
-  {
-   "dal": "2026-12-15",
-   "al": "2026-12-15",
-   "settore": "Trasporto pubblico locale, Regioni e autonomie Locali",
-   "azienda": "CSP",
-   "sindacato": "Usb Lavoro Privato",
-   "ambito": "CIVITAVECCHIA",
-   "modalita": "trasporto pubblico locale dalle ore 8.30 alle ore 12.30.trasporto scolastico e disabili sarà garantito il trasporto all'entrata del mattino",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383748"
-  },
   {
    "dal": "2026-12-16",
    "al": "2026-12-16",
