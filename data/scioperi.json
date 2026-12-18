@@ -1,27 +1,7 @@
 {
- "aggiornato": "2026-12-17T11:04:41+00:00",
+ "aggiornato": "2026-12-18T10:39:24+00:00",
  "fonte": "https://www.cgsse.it/calendario-scioperi",
  "scioperi": [
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto ferroviario",
-   "azienda": "ITALO NTV",
-   "sindacato": "Fast Confsal",
-   "ambito": "NAZIONALE",
-   "modalita": "dalle ore 9.01 alle ore 16.59",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383823"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto ferroviario",
-   "azienda": "ITALO NTV",
-   "sindacato": "Filt Cgil, Fit Cisl, Ugl Ferrovieri",
-   "ambito": "NAZIONALE",
-   "modalita": "dalle ore 9.01 alle ore 16.59",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383477"
-  },
   {
    "dal": "2026-12-16",
    "al": "2026-12-17",
@@ -33,76 +13,6 @@
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383457"
   },
   {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto aereo",
-   "azienda": "LA LUCENTE SPA",
-   "sindacato": "Filcams Cgil, Uiltrasporti",
-   "ambito": "BOLOGNA",
-   "modalita": "dalle ore 11.00 alle ore 15.00",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/382371"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "AIR CAMPANIA",
-   "sindacato": "Filt Cgil, Fit Cisl, Uiltrasporti, Ugl Fna, Faisa Cisal",
-   "ambito": "NAPOLI",
-   "modalita": "intera giornata nel rispetto delle fasce di garanzia",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383498"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "AMC",
-   "sindacato": "Filt Cgil",
-   "ambito": "CASALE MONFERRATO",
-   "modalita": "dalle ore 9.00 alle ore 11.30",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383677"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "AMT",
-   "sindacato": "Ugl",
-   "ambito": "GENOVA",
-   "modalita": "dalle ore 11.30 alle ore 15.30",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383571"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "AUTOLINEE TOSCANE",
-   "sindacato": "Cobas Lavoro Privato",
-   "ambito": "FIRENZE",
-   "modalita": "dalle ore 16.00 alle ore 20.00",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383830"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "EAV",
-   "sindacato": "Orsa",
-   "ambito": "NAPOLI",
-   "modalita": "dalle ore 19.45 alle ore 23.45",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383821"
-  },
-  {
-   "dal": "2026-12-16",
-   "al": "2026-12-16",
-   "settore": "Trasporto pubblico locale",
-   "azienda": "FERROVIE DEL SUD EST",
-   "sindacato": "Filt Cgil, Fit Cisl, Faisa Cisal, Uiltrasporti",
-   "ambito": "LECCE",
-   "modalita": "dalle ore 8.30 alle ore 12.29",
-   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383009"
-  },
-  {
    "dal": "2026-12-17",
    "al": "2026-12-17",
    "settore": "Appalti ferroviari",
@@ -111,6 +21,26 @@
    "ambito": "NAZIONALE",
    "modalita": "astensione di mezzo turno per ogni turno di lavoro",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383453"
+  },
+  {
+   "dal": "2026-12-31",
+   "al": "2027-01-01",
+   "settore": "Trasporto aereo, Istituti di vigilanza, Servizio sanitario nazionale",
+   "azienda": "ISTITUTI DI VIGILANZA PRIVATA E SERVIZI SICUREZZA",
+   "sindacato": "Cisal Sinalv",
+   "ambito": "LOMBARDIA",
+   "modalita": "dalle ore 15.00 del 31/12/2026 alle ore 15.00 del 1/01/2027",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/384009"
+  },
+  {
+   "dal": "2027-01-08",
+   "al": "2027-01-08",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "AMT",
+   "sindacato": "Ugl",
+   "ambito": "GENOVA",
+   "modalita": "trasporto urbano da inizio servizio alle 5.30, dalle 9.30 alle 17.00, dalle 21.00 a fine servizio. trasporto extraurbano da inizio servizio alle 6.00, dalle 9.00 alle 17.00, dalle 20.00 a fine servizio",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383993"
   },
   {
    "dal": "2027-01-08",
@@ -251,6 +181,16 @@
    "ambito": "NAPOLI",
    "modalita": "dalle ore 11.00 alle ore 15.00",
    "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/383180"
+  },
+  {
+   "dal": "2027-01-16",
+   "al": "2027-01-16",
+   "settore": "Trasporto pubblico locale",
+   "azienda": "ARST",
+   "sindacato": "Orsa Autoferro Tpl",
+   "ambito": "SASSARI , NUORO , CAGLIARI , ORISTANO",
+   "modalita": "settore automobilistico 16.46/20.46, ferroviario-trenino verde–assuntori avventizi 18.00/22.00, servizi ferroviari rfi decimomannu–iglesias/carbonia– servizio sulcis –13.59/17.59, metro tranviario cagliari 19.30/23.30, metro tranviario sassari 17.10/21.10",
+   "link": "https://www.cgsse.it/calendario-scioperi/dettaglio-sciopero/384004"
   }
  ]
 }
